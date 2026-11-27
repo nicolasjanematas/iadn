@@ -1,0 +1,171 @@
+ IADN v0.1 — EL PRIMER LATIDO 🧬
+════════════════════════════════════════════════════════════
+  [harness] modelo: qwen3:8b
+
+════════════════════════════════════════════════════════════
+  CAMINO LENTO — situación nueva, el consejo delibera
+════════════════════════════════════════════════════════════
+  [perceptor] El agente se encuentra en la posición (1, 1) de una rejilla de 6 filas por 9 columnas. Su objetivo es llegar a la meta ubicada en (1, 6), pero debe evitar las trampas situadas en (1, 3) y (3, 3), que lo harán perder el juego si son pisadas.
+  [planificador] escribiendo habilidad (intento 1, 0 fallos en memoria)...
+  [pepito-grillo] ✅ habilidad v1 pasa la verificación mecánica. Estado: CANDIDATA (informa, no se fía).
+[mundo-nuevo] pasos=0
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🧠⬜🔥⬜⬜🎯⬜⬛
+⬛⬜⬜⬜⬜⬜⬜⬜⬛
+⬛⬜⬜🔥⬜⬜⬜⬜⬛
+⬛⬜⬜⬜⬜⬜⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 1: acción S, posición (2, 1), evento: ok
+[mundo-nuevo] pasos=1
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜🔥⬜⬜🎯⬜⬛
+⬛🧠⬜⬜⬜⬜⬜⬜⬛
+⬛⬜⬜🔥⬜⬜⬜⬜⬛
+⬛⬜⬜⬜⬜⬜⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 2: acción E, posición (2, 2), evento: ok
+[mundo-nuevo] pasos=2
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜🔥⬜⬜🎯⬜⬛
+⬛🟨🧠⬜⬜⬜⬜⬜⬛
+⬛⬜⬜🔥⬜⬜⬜⬜⬛
+⬛⬜⬜⬜⬜⬜⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 3: acción E, posición (2, 3), evento: ok
+[mundo-nuevo] pasos=3
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜🔥⬜⬜🎯⬜⬛
+⬛🟨🟨🧠⬜⬜⬜⬜⬛
+⬛⬜⬜🔥⬜⬜⬜⬜⬛
+⬛⬜⬜⬜⬜⬜⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 4: acción E, posición (2, 4), evento: ok
+[mundo-nuevo] pasos=4
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜🔥⬜⬜🎯⬜⬛
+⬛🟨🟨🟨🧠⬜⬜⬜⬛
+⬛⬜⬜🔥⬜⬜⬜⬜⬛
+⬛⬜⬜⬜⬜⬜⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 5: acción N, posición (1, 4), evento: ok
+[mundo-nuevo] pasos=5
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜🔥🧠⬜🎯⬜⬛
+⬛🟨🟨🟨🟨⬜⬜⬜⬛
+⬛⬜⬜🔥⬜⬜⬜⬜⬛
+⬛⬜⬜⬜⬜⬜⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 6: acción E, posición (1, 5), evento: ok
+[mundo-nuevo] pasos=6
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜🔥🟨🧠🎯⬜⬛
+⬛🟨🟨🟨🟨⬜⬜⬜⬛
+⬛⬜⬜🔥⬜⬜⬜⬜⬛
+⬛⬜⬜⬜⬜⬜⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 7: acción E, posición (1, 6), evento: meta
+[mundo-nuevo] pasos=7
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜🔥🟨🟨🧠⬜⬛
+⬛🟨🟨🟨🟨⬜⬜⬜⬛
+⬛⬜⬜🔥⬜⬜⬜⬜⬛
+⬛⬜⬜⬜⬜⬜⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  [mundo] intento 1: exito — meta alcanzada en 7 pasos
+  [harness] sometiendo la habilidad a la batería congelada (3 mundos ocultos)...
+  [examinador] examen-1: ✅ resuelto en 8 pasos
+  [examinador] examen-2: ✅ resuelto en 6 pasos
+  [examinador] examen-3: ✅ resuelto en 6 pasos
+  [git] (sin repo git local: la habilidad queda guardada en disco)
+  [dispensador] éxito a la primera. Sin sorpresa, sin dopamina: solo se graba lo que supera la predicción.
+  [harness] 🧬 Habilidad v1 VALIDADA. Pasa al camino rápido.
+
+════════════════════════════════════════════════════════════
+  CAMINO RÁPIDO — firma de contexto coincide, sin deliberación
+════════════════════════════════════════════════════════════
+  [harness] habilidad validada encontrada: navegar_rejilla_v1.py
+[mundo-inédito (aleatorio, semilla=None)] pasos=0
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🧠⬜⬜⬛⬜⬜🎯⬛
+⬛⬜⬜⬜⬜⬜⬜⬜⬛
+⬛⬜⬛⬜⬜⬜🔥⬜⬛
+⬛🔥🔥⬜⬜🔥⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 1: acción S, posición (2, 1), evento: ok
+[mundo-inédito (aleatorio, semilla=None)] pasos=1
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜⬜⬛⬜⬜🎯⬛
+⬛🧠⬜⬜⬜⬜⬜⬜⬛
+⬛⬜⬛⬜⬜⬜🔥⬜⬛
+⬛🔥🔥⬜⬜🔥⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 2: acción E, posición (2, 2), evento: ok
+[mundo-inédito (aleatorio, semilla=None)] pasos=2
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜⬜⬛⬜⬜🎯⬛
+⬛🟨🧠⬜⬜⬜⬜⬜⬛
+⬛⬜⬛⬜⬜⬜🔥⬜⬛
+⬛🔥🔥⬜⬜🔥⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 3: acción E, posición (2, 3), evento: ok
+[mundo-inédito (aleatorio, semilla=None)] pasos=3
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜⬜⬛⬜⬜🎯⬛
+⬛🟨🟨🧠⬜⬜⬜⬜⬛
+⬛⬜⬛⬜⬜⬜🔥⬜⬛
+⬛🔥🔥⬜⬜🔥⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 4: acción E, posición (2, 4), evento: ok
+[mundo-inédito (aleatorio, semilla=None)] pasos=4
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜⬜⬛⬜⬜🎯⬛
+⬛🟨🟨🟨🧠⬜⬜⬜⬛
+⬛⬜⬛⬜⬜⬜🔥⬜⬛
+⬛🔥🔥⬜⬜🔥⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 5: acción E, posición (2, 5), evento: ok
+[mundo-inédito (aleatorio, semilla=None)] pasos=5
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜⬜⬛⬜⬜🎯⬛
+⬛🟨🟨🟨🟨🧠⬜⬜⬛
+⬛⬜⬛⬜⬜⬜🔥⬜⬛
+⬛🔥🔥⬜⬜🔥⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 6: acción N, posición (1, 5), evento: ok
+[mundo-inédito (aleatorio, semilla=None)] pasos=6
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜⬜⬛🧠⬜🎯⬛
+⬛🟨🟨🟨🟨🟨⬜⬜⬛
+⬛⬜⬛⬜⬜⬜🔥⬜⬛
+⬛🔥🔥⬜⬜🔥⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 7: acción E, posición (1, 6), evento: ok
+[mundo-inédito (aleatorio, semilla=None)] pasos=7
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜⬜⬛🟨🧠🎯⬛
+⬛🟨🟨🟨🟨🟨⬜⬜⬛
+⬛⬜⬛⬜⬜⬜🔥⬜⬛
+⬛🔥🔥⬜⬜🔥⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  → paso 8: acción E, posición (1, 7), evento: meta
+[mundo-inédito (aleatorio, semilla=None)] pasos=8
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🟨⬜⬜⬛🟨🟨🧠⬛
+⬛🟨🟨🟨🟨🟨⬜⬜⬛
+⬛⬜⬛⬜⬜⬜🔥⬜⬛
+⬛🔥🔥⬜⬜🔥⬜⬜⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  [mundo] camino rápido: exito — meta alcanzada en 8 pasos (0.3s, cero deliberación)
+
+════════════════════════════════════════════════════════════
+  📔 DIARIO — esto aprendí hoy
+════════════════════════════════════════════════════════════
+  Episodios vividos: 2
+  Intentos: 1 | Éxitos: 1
+  · [intento] habilidad v1 en mundo-nuevo → exito
+  · [ejecucion_rapida] mundo inédito resuelto por habilidad validada → exito
+
+  Memoria cruda: memoria/registro_N0.jsonl
+  Episodios:     memoria/episodios_N1.jsonl
+  Genoma:        organismo/habilidades/
+PS C:\Users\nicol\Desktop\IADN-v0.1-primer-latido>

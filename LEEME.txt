@@ -1,0 +1,71 @@
+IADN v0.1 — EL PRIMER LATIDO
+============================
+
+Qué es esto: el organismo mínimo del manifiesto IADN. Un agente que
+aprende su primera habilidad delante de la cámara: delibera, falla,
+reflexiona, reescribe su propio código, supera una batería de pruebas
+congelada que nunca ve, y ejecuta después sin pensar.
+
+CÓMO EJECUTARLO EN WINDOWS (PowerShell)
+---------------------------------------
+
+PASO 1 — Descomprimir (PowerShell, pega tal cual):
+
+    cd $env:USERPROFILE\Downloads
+    Expand-Archive -Path .\IADN-v0.1-primer-latido.zip -DestinationPath $env:USERPROFILE\Desktop -Force
+    cd $env:USERPROFILE\Desktop\IADN-v0.1-primer-latido
+
+PASO 2 — Instalar la única dependencia:
+
+    python -m pip install -r requirements.txt
+
+    (Si dice "python no se reconoce": cierra PowerShell, abre uno NUEVO
+    y repite desde el PASO 1. Si sigue, usa: py -m pip install -r requirements.txt)
+
+PASO 3 — Primera prueba SIN modelo (no necesita Ollama, dura ~1 minuto):
+
+    python main.py --mock
+
+    Debe mostrar: el mundo con emojis, un REFLEJO ESPINAL ⛔ en el
+    intento 1, el aprendizaje en el intento 2, los 3 exámenes ✅,
+    la dopamina 🍪, y el camino rápido resolviendo un mundo nuevo.
+
+PASO 4 — Con tu modelo local (la experiencia real):
+
+    ollama pull qwen3:8b
+
+    (o uno más ligero si tu PC es justo: ollama pull qwen3:4b
+     y cambia MODELO en config.py)
+
+    Borra el aprendizaje del mock para que el modelo aprenda de verdad:
+    elimina el contenido de organismo\habilidades\ y de memoria\
+    (deja las carpetas vacías), luego:
+
+    python main.py
+
+PARA VOLVER A GRABAR LA DEMO DESDE CERO
+---------------------------------------
+Vacía organismo\habilidades\ y memoria\ (borra los archivos de dentro,
+no las carpetas) y ejecuta de nuevo. La primera ejecución siempre
+muestra el aprendizaje completo; las siguientes van por camino rápido
+porque el organismo YA SABE (eso también es la demo).
+
+PRUEBA DE FUEGO (opcional, impresiona en vídeo)
+-----------------------------------------------
+Edita harness\bateria.py (cambia un número cualquiera) y ejecuta:
+el harness detectará la manipulación y se negará a validar.
+Para re-sellar: borra harness\integridad.json.
+
+ESTRUCTURA
+----------
+    main.py                  El ciclo de vida (VIGILIA en v0.1)
+    config.py                Modelo de Ollama, límites, ritmos
+    mundo\                   El entorno: rejilla, trampas, render
+    harness\                 LO INMUTABLE: líneas rojas, reflejo
+                             espinal, Pepito Grillo mecánico,
+                             batería congelada, dispensador
+    organismo\               LO MUTABLE: consejo, memoria, genoma
+    organismo\habilidades\   Las habilidades aprendidas (código)
+    memoria\                 N0 (crudo) y N1 (episodios)
+
+Licencia: AGPL-3.0 (igual que el repo principal).

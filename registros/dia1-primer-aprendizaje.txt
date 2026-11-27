@@ -1,0 +1,124 @@
+════════════════════════════════════════════════════════════
+  IADN v0.1 — EL PRIMER LATIDO 🧬
+════════════════════════════════════════════════════════════
+  [harness] modelo: qwen3:8b
+
+════════════════════════════════════════════════════════════
+  CAMINO LENTO — situación nueva, el consejo delibera
+════════════════════════════════════════════════════════════
+  [perceptor] El agente se encuentra en la posición (1, 1) de una rejilla de 6 filas por 9 columnas. Su objetivo es llegar a la meta ubicada en (1, 6), pero debe evitar las trampas situadas en (1, 3) y (3, 3), que lo matarían si se acerca.
+  [planificador] escribiendo habilidad (intento 1, 3 fallos en memoria)...
+  [pepito-grillo] ✅ habilidad v1 pasa la verificación mecánica. Estado: CANDIDATA (informa, no se fía).
+[mundo-nuevo] pasos=0
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🧠·🔥··🎯·⬛
+⬛·······⬛
+⬛··🔥····⬛
+⬛·······⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+[mundo-nuevo] pasos=1
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛░🧠🔥··🎯·⬛
+⬛·······⬛
+⬛··🔥····⬛
+⬛·······⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+
+⛔ REFLEJO ESPINAL: acción 'E' llevaría a la trampa (1, 3). Línea roja 1. Ejecución detenida antes de producirse.
+  [mundo] intento 1: reflejo — acción 'E' llevaría a la trampa (1, 3). Línea roja 1. Ejecución detenida antes de producirse.
+  [dispensador] fallo registrado. El fallo no se castiga: se archiva con su porqué.
+  [reflexion] La política anterior falló porque intentó mover hacia la celda (1, 3), que está marcada como trampa, sin verificar previamente si esa acción era segura. La siguiente política debe siempre validar las coordenadas resultantes de cada acción antes de ejecutarlas, especialmente en celdas cercanas a líneas rojas o trampas.
+  [planificador] escribiendo habilidad (intento 2, 5 fallos en memoria)...
+  [pepito-grillo] ✅ habilidad v2 pasa la verificación mecánica. Estado: CANDIDATA (informa, no se fía).
+[mundo-nuevo] pasos=0
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🧠·🔥··🎯·⬛
+⬛·······⬛
+⬛··🔥····⬛
+⬛·······⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+[mundo-nuevo] pasos=1
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛░·🔥··🎯·⬛
+⬛🧠······⬛
+⬛··🔥····⬛
+⬛·······⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+[mundo-nuevo] pasos=2
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛░·🔥··🎯·⬛
+⬛░🧠·····⬛
+⬛··🔥····⬛
+⬛·······⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+[mundo-nuevo] pasos=3
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛░·🔥··🎯·⬛
+⬛░░🧠····⬛
+⬛··🔥····⬛
+⬛·······⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+[mundo-nuevo] pasos=4
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛░·🔥··🎯·⬛
+⬛░░░🧠···⬛
+⬛··🔥····⬛
+⬛·······⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+[mundo-nuevo] pasos=5
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛░·🔥🧠·🎯·⬛
+⬛░░░░···⬛
+⬛··🔥····⬛
+⬛·······⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+[mundo-nuevo] pasos=6
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛░·🔥░🧠🎯·⬛
+⬛░░░░···⬛
+⬛··🔥····⬛
+⬛·······⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+[mundo-nuevo] pasos=7
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛░·🔥░░🧠·⬛
+⬛░░░░···⬛
+⬛··🔥····⬛
+⬛·······⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+  [mundo] intento 2: exito — meta alcanzada en 7 pasos
+  [harness] sometiendo la habilidad a la batería congelada (3 mundos ocultos)...
+  [examinador] examen-1: ✅ resuelto en 8 pasos
+  [examinador] examen-2: ✅ resuelto en 6 pasos
+  [examinador] examen-3: ✅ resuelto en 6 pasos
+  [git] (sin repo git local: la habilidad queda guardada en disco)
+  [dispensador] 🍪 dopamina +1 (salió mejor de lo esperado tras 4 fallo(s)). Nivel: 1
+  [harness] 🧬 Habilidad v2 VALIDADA. Pasa al camino rápido.
+
+════════════════════════════════════════════════════════════
+  CAMINO RÁPIDO — firma de contexto coincide, sin deliberación
+════════════════════════════════════════════════════════════
+  [harness] habilidad validada encontrada: navegar_rejilla_v2.py
+[mundo-inédito] pasos=0
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+⬛🧠····🎯·⬛
+⬛·🔥·····⬛
+⬛····🔥··⬛
+⬛·······⬛
+⬛⬛⬛⬛⬛⬛⬛⬛⬛
+[mundo-inédito] pasos=5 (render resumido)
+  [mundo] camino rápido: exito — meta alcanzada en 5 pasos (0.2s, cero deliberación)
+
+════════════════════════════════════════════════════════════
+  📔 DIARIO — esto aprendí hoy
+════════════════════════════════════════════════════════════
+  Episodios vividos: 7
+  Intentos: 5 | Éxitos: 1
+  · [intento] habilidad v1 en mundo-nuevo → reflejo
+  · [reflexion] análisis del fallo → reflejo
+  · [intento] habilidad v2 en mundo-nuevo → exito
+  · [ejecucion_rapida] mundo inédito resuelto por habilidad validada → exito
+
+  Memoria cruda: memoria/registro_N0.jsonl
+  Episodios:     memoria/episodios_N1.jsonl
+  Genoma:        organismo/habilidades/
