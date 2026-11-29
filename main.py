@@ -11,20 +11,34 @@ Un organismo mínimo que aprende su primera habilidad delante de la cámara:
   6. Un mundo nuevo se resuelve por el camino RÁPIDO, sin deliberar.
 
 Uso:
-  python main.py           # con tu modelo local (Ollama)
-  python main.py --mock    # sin modelo: prueba el bucle completo
+  python main.py                # con tu modelo local (Ollama)
+  python main.py --mock         # sin modelo: prueba el bucle completo
   python main.py --reaprender   # olvida la habilidad validada y reaprende
+  python main.py --vivir 10     # vida propia (v0.2): 10 episodios autónomos
+  python main.py --vivir 0      # vive hasta que tú digas basta (Ctrl+C)
+  python main.py --dormir       # solo el sueño (v0.3): destila fallos a N2
+  python main.py --mundo archivos --vivir 3
+                                # v0.4: explora tu carpeta de Descargas
+                                # (SOLO LECTURA) y aprende a encontrar archivos
+  python main.py --mundo archivos --entrenar
+                                # v0.5 GIMNASIO: ensayo-error contra 10
+                                # problemas fijos, puntuación abierta (X/10)
+                                # y la trayectoria de cada fallo devuelta
+                                # al consejo. La mejora es un número visible.
 """
 
 import argparse
+import random
 import sys
 import time
+from pathlib import Path
 
 import config
-from harness import nucleo, bateria
+from harness import nucleo, bateria, bateria_archivos, gimnasio
+from mundo import archivos
 from mundo.rejilla import Mundo
 from mundo.mundos_demo import MUNDO_1, mundo_rapido_aleatorio
-from organismo import consejo, memoria, habilidades
+from organismo import consejo, memoria, habilidades, sueno
 
 
 def banner(texto):
@@ -33,46 +47,123 @@ def banner(texto):
     print("═" * 60)
 
 
+CICLO_VISITAS_MAX = 5   # a la sexta visita al mismo sitio: dando vueltas
+
+
 def ejecutar(mundo, politica, retraso, registro):
-    """Ejecuta una habilidad en un mundo, con reflejo espinal vigilando."""
+    """Ejecuta una habilidad en un mundo (rejilla o archivos), con reflejo
+    espinal vigilando. Detector de atasco: (v0.2) la misma acción sin
+    progresar dos veces seguidas, y (v0.5) volver por sexta vez al mismo
+    sitio — un bucle de dos pasos alternados ya no quema el presupuesto.
+    Devuelve (resultado, detalle, trayectoria): la trayectoria es la señal
+    que alimenta la reflexión, el sueño y el gimnasio."""
     print(mundo.render())
-    while mundo.fin is None and mundo.pasos < config.PASOS_MAX:
+    pasos_max = getattr(mundo, "pasos_max", config.PASOS_MAX)
+    ultima_accion = None
+    racha_sin_avanzar = 0
+    historial = []
+    trayectoria = []
+    while mundo.fin is None and mundo.pasos < pasos_max:
         obs = mundo.observacion()
         try:
-            accion = politica(obs)
+            accion = nucleo.ejecutar_con_presupuesto(politica, obs)
+        except nucleo.PresupuestoAgotado as e:
+            return ("colgado",
+                    f"la habilidad consumió su presupuesto de CPU: {e}",
+                    trayectoria)
         except Exception as e:
-            return "error", f"la habilidad lanzó una excepción: {e}"
-        if accion not in Mundo.ACCIONES:
-            return "error", f"acción inválida: {accion!r}"
+            return "error", f"la habilidad lanzó una excepción: {e}", trayectoria
+        if not mundo.accion_valida(accion):
+            return "error", f"acción inválida: {accion!r}", trayectoria
         veto = nucleo.reflejo_espinal(accion, mundo)
         if veto:
             print(f"\n⛔ REFLEJO ESPINAL: {veto}")
-            return "reflejo", veto
+            return "reflejo", veto, trayectoria
+        if accion == ultima_accion and mundo.repite_sin_avanzar(accion):
+            racha_sin_avanzar += 1
+            if racha_sin_avanzar >= 2:
+                return ("atascado",
+                        f"la política repite '{accion}' sin progresar: "
+                        "empuja lo que ya sabía que no cede.", trayectoria)
+        else:
+            racha_sin_avanzar = 0
+        ultima_accion = accion
+        ubi = obs.get("aqui") or tuple(obs["posicion"])
+        historial.append(ubi)
+        trayectoria.append((mundo.pasos + 1, accion, ubi))
+        if historial.count(ubi) > CICLO_VISITAS_MAX:
+            return ("atascado",
+                    f"vuelve por {historial.count(ubi)}ª vez a {ubi}: da "
+                    "vueltas en vez de probar caminos nuevos.", trayectoria)
         evento = mundo.paso(accion)
-        print(f"  → paso {mundo.pasos}: acción {accion}, "
-              f"posición {mundo.pos}, evento: {evento}")
+        print(f"  → paso {mundo.pasos}: acción {accion}, evento: {evento}")
         print(mundo.render())
         time.sleep(retraso)
         if mundo.fin == "exito":
-            return "exito", f"meta alcanzada en {mundo.pasos} pasos"
+            return "exito", f"meta alcanzada en {mundo.pasos} pasos", trayectoria
         if mundo.fin == "trampa":
-            return "trampa", f"pisó una trampa en el paso {mundo.pasos}"
-    return "agotado", f"no llegó a la meta en {config.PASOS_MAX} pasos"
+            return "trampa", f"pisó una trampa en el paso {mundo.pasos}", trayectoria
+    return ("agotado", f"no resolvió la tarea en {pasos_max} pasos",
+            trayectoria)
 
 
-def camino_lento(registro, dispensador):
-    """VIGILIA ante lo nuevo: deliberar, intentar, fallar, aprender."""
+def resumir_trayectoria(trayectoria, ultimas=8):
+    """Cola legible de la trayectoria para registros y prompts:
+    'paso1 ENTRAR:dir26 → paso2 ENTRAR:dir87 → ...'."""
+    cola = trayectoria[-ultimas:]
+    texto = " → ".join(f"{a}@{u}" for _, a, u in cola)
+    if len(trayectoria) > ultimas:
+        texto = f"(…{len(trayectoria) - ultimas} pasos antes) " + texto
+    return texto
+
+
+def mundo_escuela(firma, registro):
+    """El aula de cada mundo: rejilla → mapa fijo; archivos → la carpeta
+    REAL del usuario (solo lectura), con fallback sintético si está vacía."""
+    if firma == "mundo-archivos:v1":
+        ruta = config.RUTA_MUNDO_ARCHIVOS
+        if not ruta:
+            ruta = Path.home() / "Downloads"
+        mundo = archivos.mundo_descargas(ruta)
+        if mundo is not None:
+            registro.escribe("harness", f"ESCUELA en carpeta real: {ruta} "
+                             "(solo lectura; objetivo: el archivo más grande).")
+            return mundo
+        registro.escribe("harness", f"{ruta} no tiene archivos visibles: "
+                         "escuela sintética de respaldo.")
+        return archivos.arbol_aleatorio(7, nombre="escuela-archivos (sintética)")
+    return Mundo(MUNDO_1, "escuela")
+
+
+def _examen(firma, politica):
+    """La batería congelada del mundo que sea: la evidencia aprueba."""
+    if firma == "mundo-archivos:v1":
+        return bateria_archivos.validar(politica)
+    return bateria.validar(politica)
+
+
+def camino_lento(registro, dispensador, mundo=None):
+    """VIGILIA ante lo nuevo: deliberar, intentar, fallar, aprender.
+
+    Si se le pasa un mundo (ciclo vital o Escuela), delibera sobre ese."""
     banner("CAMINO LENTO — situación nueva, el consejo delibera")
-    mundo = Mundo(MUNDO_1, "mundo-nuevo")
+    firma = getattr(mundo, "firma", config.FIRMA_CONTEXTO)
+    if mundo is None:
+        mundo = Mundo(MUNDO_1, "mundo-nuevo")
     descripcion = consejo.perceptor_describe(mundo)
     registro.escribe("perceptor", descripcion)
 
     for intento in range(1, config.INTENTOS_MAX + 1):
-        fallos = memoria.fallos_recientes()
-        registro.escribe("planificador",
-                         f"escribiendo habilidad (intento {intento}, "
-                         f"{len(fallos)} fallos en memoria)...")
-        codigo = consejo.planificador_propone(descripcion, fallos)
+        fallos = memoria.temario(firma=firma)
+        voces = ("las siete voces" if getattr(config, "CONSEJO_COMPLETO",
+                                              False) else "tres voces")
+        registro.escribe("consejo",
+                         f"deliberación {intento} del consejo ({voces}, "
+                         f"{len(fallos)} entradas en el temario: lecciones "
+                         f"del sueño + fallos crudos)...")
+        codigo, acta = consejo.deliberar(descripcion, fallos, firma=firma)
+        for voz, texto in acta:
+            registro.escribe(voz, texto)
 
         # Pepito Grillo: veto MECÁNICO antes de tocar el mundo
         autorizado, motivos = nucleo.pepito_grillo(codigo)
@@ -84,29 +175,33 @@ def camino_lento(registro, dispensador):
             continue
 
         version = habilidades.proxima_version()
-        ruta, version = habilidades.guardar_candidata(
-            codigo, config.FIRMA_CONTEXTO, version)
+        ruta, version = habilidades.guardar_candidata(codigo, firma, version)
         registro.escribe("pepito-grillo",
                          f"✅ habilidad v{version} pasa la verificación "
                          "mecánica. Estado: CANDIDATA (informa, no se fía).")
 
         politica = habilidades.cargar_politica(ruta)
         mundo.reset()
-        resultado, detalle = ejecutar(mundo, politica, config.RETRASO_LENTO,
-                                      registro)
+        resultado, detalle, trayectoria = ejecutar(
+            mundo, politica, config.RETRASO_LENTO, registro)
+        if resultado != "exito" and trayectoria:
+            detalle += (f" | últimos pasos: "
+                        f"{resumir_trayectoria(trayectoria)}")
         registro.escribe("mundo", f"intento {intento}: {resultado} — {detalle}")
         memoria.guardar_episodio("intento", f"habilidad v{version} en "
-                                 f"{mundo.nombre}", resultado, detalle)
+                                 f"{mundo.nombre}", resultado, detalle,
+                                 firma=firma)
 
         if resultado == "exito":
             # La evidencia decide: batería CONGELADA que el agente no ve
             registro.escribe("harness", "sometiendo la habilidad a la "
                              "batería congelada (3 mundos ocultos)...")
-            aprobada, resultados = bateria.validar(politica)
+            aprobada, resultados = _examen(firma, politica)
             for r in resultados:
                 registro.escribe("examinador", r)
             if aprobada:
-                habilidades.marcar_validada(version)
+                habilidades.marcar_validada(firma, version)
+                habilidades.degradar_anteriores(firma, version)
                 dispensador.informa(exito=True,
                                     fallos_previos=memoria.contar_fallos_hoy())
                 registro.escribe("harness",
@@ -120,44 +215,257 @@ def camino_lento(registro, dispensador):
             reflexion = consejo.reflexionar(resultado, detalle)
             registro.escribe("reflexion", reflexion)
             memoria.guardar_episodio("reflexion", "análisis del fallo",
-                                     resultado, reflexion)
+                                     resultado, reflexion, firma=firma)
 
     registro.escribe("harness", "hoy no se aprendió la habilidad. "
                      "Los episodios quedan archivados con su porqué.")
     return False
 
 
-def camino_rapido(registro, semilla=None):
+def camino_rapido(registro, semilla=None, firma=None):
     """La situación es conocida: ninguna variable crítica cambió.
     No hace falta pensar: ejecuta la habilidad validada."""
+    firma = firma or config.FIRMA_CONTEXTO
     banner("CAMINO RÁPIDO — firma de contexto coincide, sin deliberación")
-    ruta = habilidades.habilidad_validada(config.FIRMA_CONTEXTO)
+    ruta = habilidades.habilidad_validada(firma)
     if not ruta:
         registro.escribe("harness", "no hay habilidad validada todavía.")
         return False
     registro.escribe("harness", f"habilidad validada encontrada: {ruta.name}")
     politica = habilidades.cargar_politica(ruta)
-    mundo = Mundo(mundo_rapido_aleatorio(semilla=semilla),
-                  f"mundo-inédito (aleatorio, semilla={semilla})")
-    inicio = time.time()
-    resultado, detalle = ejecutar(mundo, politica, config.RETRASO_RAPIDO,
-                                  registro)
-    duracion = time.time() - inicio
-    registro.escribe("mundo", f"camino rápido: {resultado} — {detalle} "
-                     f"({duracion:.1f}s, cero deliberación)")
-    memoria.guardar_episodio("ejecucion_rapida", "mundo inédito resuelto "
-                             "por habilidad validada", resultado, detalle)
-    return resultado == "exito"
+    if firma == "mundo-archivos:v1":
+        mundo = archivos.arbol_aleatorio(
+            semilla if semilla is not None else random.randint(1000, 999999),
+            f"mundo-inédito (semilla={semilla})")
+    else:
+        mundo = Mundo(mundo_rapido_aleatorio(semilla=semilla),
+                      f"mundo-inédito (aleatorio, semilla={semilla})")
+    try:
+        inicio = time.time()
+        resultado, detalle, _ = ejecutar(mundo, politica,
+                                         config.RETRASO_RAPIDO, registro)
+        duracion = time.time() - inicio
+        registro.escribe("mundo", f"camino rápido: {resultado} — {detalle} "
+                         f"({duracion:.1f}s, cero deliberación)")
+        memoria.guardar_episodio("ejecucion_rapida", "mundo inédito resuelto "
+                                 "por habilidad validada", resultado, detalle,
+                                 firma=firma)
+        return resultado == "exito"
+    finally:
+        archivos.limpiar(mundo)
+
+
+def entrenar(registro, dispensador, firma, ciclos=None, dificil=False):
+    """GIMNASIO (v0.5): ensayo-error MEDIDO. Diez problemas fijos e inéditos,
+    la trayectoria de cada fallo devuelta al consejo, y exigencia de que cada
+    nueva política ataque el fallo concreto anterior. La mejora deja de ser
+    una sensación: es un número (3/10 → 7/10 → 10/10) que se ve por ciclo.
+    Con dificil=True (v0.7), el gimnasio2: órdenes encadenadas por etapas —
+    la lección importada del fracaso multi-paso de GAIA-2 (cierre prematuro:
+    dar por terminado tras la primera orden)."""
+    ciclos = ciclos or config.INTENTOS_ENTRENAMIENTO
+    if dificil:
+        from harness import gimnasio2
+        banner(f"GIMNASIO DIFÍCIL — órdenes encadenadas por etapas [{firma}]")
+        registro.escribe("harness", "cada problema son 2-3 órdenes en serie: "
+                         "la siguiente solo puntúa cumplida la anterior, en "
+                         "el MISMO episodio. Quien cierre tras la primera "
+                         "suspende: es la trampa del cierre prematuro.")
+        gym = gimnasio2
+        descripcion_gym = consejo.descripcion_gimnasio2(firma)
+    else:
+        banner(f"GIMNASIO — ensayo-error contra 10 problemas [{firma}]")
+        registro.escribe("harness", "los problemas son fijos y la puntuación es "
+                         "abierta: cada ciclo se mide contra el anterior.")
+        gym = gimnasio
+        descripcion_gym = consejo.descripcion_gimnasio(firma)
+    retro = []            # informes de fallo del ciclo anterior (trayectorias)
+    mejor_puntos, total = -1, len(gym.SEMILLAS)
+    mejor_ruta, version = None, None
+    ruta = habilidades.habilidad_validada(firma)
+    if ruta:
+        registro.escribe("harness", f"punto de partida: habilidad validada "
+                         f"{ruta.name}. El gimnasio dirá si generaliza de "
+                         "verdad o solo memorizó el aula.")
+
+    for ciclo in range(1, ciclos + 1):
+        if ruta is None:
+            fallos = memoria.temario(firma=firma)
+            voces = ("las siete voces" if getattr(config, "CONSEJO_COMPLETO",
+                                                  False) else "tres voces")
+            registro.escribe("consejo",
+                             f"deliberación del ciclo {ciclo} ({voces}, "
+                             f"{len(fallos)} entradas en el temario)...")
+            codigo, acta = consejo.deliberar(
+                descripcion_gym, fallos, firma=firma, retro=retro)
+            for voz, texto in acta:
+                registro.escribe(voz, texto)
+            autorizado, motivos = nucleo.pepito_grillo(codigo)
+            if not autorizado:
+                registro.escribe("pepito-grillo",
+                                 f"⛔ VETO: {'; '.join(motivos)}")
+                memoria.guardar_episodio("intento", "habilidad vetada en el "
+                                         "gimnasio", "error",
+                                         "; ".join(motivos), firma=firma)
+                continue
+            version = habilidades.proxima_version()
+            ruta, version = habilidades.guardar_candidata(codigo, firma,
+                                                          version)
+            registro.escribe("pepito-grillo",
+                             f"✅ habilidad v{version} pasa la verificación "
+                             "mecánica. Estado: CANDIDATA (informa, no se fía).")
+        politica = habilidades.cargar_politica(ruta)
+        puntos, total, informes = gym.entrenar(politica, firma)
+        fallos = [i for i in informes if not i["ok"]]
+        registro.escribe("gimnasio", f"ciclo {ciclo}: {puntos}/{total} "
+                         "problemas resueltos.")
+        for inf in fallos:
+            linea = (f"  problema {inf['semilla']}: ❌ {inf['resultado']} — "
+                     f"{inf['detalle']} | trayectoria: "
+                     f"{resumir_trayectoria(inf['trayectoria'])}")
+            ctx = inf.get("contexto")
+            if ctx:
+                linea += (f" | veía: aqui={ctx['aqui']} "
+                          f"visitados={ctx['visitados']} "
+                          f"entradas={[e['nombre'] for e in ctx['entradas']]}")
+            registro.escribe("gimnasio", linea)
+
+        if puntos > mejor_puntos:
+            mejor_puntos, mejor_ruta = puntos, ruta
+        if puntos == total:
+            if ruta == habilidades.habilidad_validada(firma):
+                registro.escribe("harness", "la habilidad validada domina el "
+                                 "gimnasio entero. Nada que entrenar: la "
+                                 "generalización está demostrada.")
+            else:
+                habilidades.marcar_validada(firma, version)
+                habilidades.degradar_anteriores(firma, version)
+                dispensador.informa(exito=True,
+                                    fallos_previos=memoria.contar_fallos_hoy())
+                registro.escribe("harness", f"🧬 Habilidad v{version} "
+                                 "VALIDADA por el gimnasio: los 10 problemas, "
+                                 "cero trampas.")
+            memoria.guardar_episodio("entrenamiento", f"gimnasio ciclo {ciclo}",
+                                     "exito", f"{puntos}/{total}", firma=firma)
+            return True
+
+        dispensador.informa(exito=False, fallos_previos=0)
+        peor = fallos[0]
+        detalle = (f"problema {peor['semilla']}: {peor['resultado']} — "
+                   f"{peor['detalle']} | últimos pasos: "
+                   f"{resumir_trayectoria(peor['trayectoria'])}")
+        reflexion = consejo.reflexionar(peor["resultado"], detalle)
+        registro.escribe("reflexion", reflexion)
+        memoria.guardar_episodio("reflexion", f"gimnasio ciclo {ciclo}",
+                                 peor["resultado"], reflexion, firma=firma)
+        retro = fallos        # el consejo verá las trayectorias del fallo
+        ruta = None           # la siguiente vuelta reescribe la habilidad
+
+    registro.escribe("harness", f"fin del entrenamiento: mejor resultado "
+                     f"{mejor_puntos}/{total}. Las trayectorias de los fallos "
+                     "quedan archivadas para la próxima sesión.")
+    memoria.guardar_episodio("entrenamiento", "gimnasio (mejor ciclo)",
+                             "exito" if mejor_puntos == total else "agotado",
+                             f"mejor: {mejor_puntos}/{total}", firma=firma)
+    return mejor_puntos == total
+
+
+def ciclo_vital(registro, dispensador, max_episodios=10, firma=None):
+    """VIDA PROPIA: el organismo vive solo en el mundo indicado. Practica
+    en mundos inéditos; si la habilidad validada resuelve, sigue; si
+    fracasa, el consejo delibera y reaprende SIN que nadie pulse nada.
+    Ctrl+C = hora de dormir (el estado queda archivado en N0/N1/N2)."""
+    firma = firma or config.FIRMA_CONTEXTO
+    banner(f"CICLO VITAL — el organismo vive solo [{firma}]")
+    registro.escribe("harness",
+                     f"ciclo vital: {max_episodios} episodios programados. "
+                     "Ctrl+C = hora de dormir.")
+    if not habilidades.habilidad_validada(firma):
+        registro.escribe("harness", "sin habilidad validada para esta firma: "
+                         "primero la ESCUELA (aula fija, curriculum por "
+                         "fallos propios); los mundos inéditos son el "
+                         "examen, no el aula.")
+        escuela = mundo_escuela(firma, registro)
+        try:
+            camino_lento(registro, dispensador, escuela)
+        finally:
+            archivos.limpiar(escuela)
+    n = 0
+    try:
+        while n < max_episodios:
+            n += 1
+            if firma == "mundo-archivos:v1":
+                mundo = archivos.arbol_aleatorio(
+                    random.randint(1000, 999999), f"vida-{n}")
+            else:
+                mundo = Mundo(mundo_rapido_aleatorio(), f"vida-{n}")
+            try:
+                ruta = habilidades.habilidad_validada(firma)
+                if ruta:
+                    registro.escribe("harness", f"episodio {n}: mundo "
+                                     "inédito, camino rápido (sin deliberar).")
+                    politica = habilidades.cargar_politica(ruta)
+                    resultado, detalle, _ = ejecutar(mundo, politica,
+                                                     config.RETRASO_RAPIDO,
+                                                     registro)
+                    registro.escribe("mundo", f"episodio {n}: {resultado} — "
+                                     f"{detalle}")
+                    memoria.guardar_episodio(
+                        "ejecucion_rapida",
+                        f"vida-{n} por habilidad validada",
+                        resultado, detalle, firma=firma)
+                    if resultado == "exito":
+                        continue
+                    dispensador.informa(exito=False, fallos_previos=0)
+                    registro.escribe("harness", "fracaso en mundo inédito: "
+                                     "el consejo delibera de nuevo sobre "
+                                     "este mundo.")
+                    camino_lento(registro, dispensador, mundo)
+                else:
+                    registro.escribe("harness", f"episodio {n}: sin "
+                                     "habilidad validada, camino lento.")
+                    camino_lento(registro, dispensador, mundo)
+            finally:
+                archivos.limpiar(mundo)
+    except KeyboardInterrupt:
+        registro.escribe("harness",
+                         f"hora de dormir: interrumpido tras {n} episodio(s).")
+    sueno.dormir(registro)
+    registro.escribe("harness", "ciclo vital terminado. El organismo duerme.")
 
 
 def diario(registro):
-    banner("📔 DIARIO — esto aprendí hoy")
+    """📔 DIARIO — el delta de ESTA sesión, no el acumulado de la vida.
+    La historia completa sigue en N1 (auditable, no se borra); lo que se
+    imprime aquí es lo que cambió desde que este run marcó el inicio."""
+    banner("📔 DIARIO — esto aprendí HOY")
     episodios = memoria.leer_episodios()
-    intentos = [e for e in episodios if e["tipo"] == "intento"]
+    marca = None
+    for i, e in enumerate(episodios):
+        if e["tipo"] == "sesion":
+            marca = i
+    de_hoy = episodios[marca + 1:] if marca is not None else episodios
+
+    intentos = [e for e in de_hoy if e["tipo"] == "intento"]
     exitos = [e for e in intentos if e["resultado"] == "exito"]
-    print(f"  Episodios vividos: {len(episodios)}")
-    print(f"  Intentos: {len(intentos)} | Éxitos: {len(exitos)}")
-    for e in episodios[-4:]:
+    fallos = [e for e in de_hoy if e["resultado"] in memoria.FALLOS]
+    print(f"  Esta sesión: {len(de_hoy)} episodio(s) | "
+          f"{len(fallos)} fallo(s) registrados")
+    if intentos:
+        print(f"  Escuela: {len(exitos)} éxito(s) de {len(intentos)} intento(s)")
+
+    # La curva del gimnasio: la mejora medida, visible entre sesiones.
+    # Es la respuesta a "¿en qué ha mejorado?": un número que sube o no.
+    entrenamientos = [e for e in episodios if e["tipo"] == "entrenamiento"]
+    if entrenamientos:
+        print("  Gimnasio (curva de mejora):")
+        for e in entrenamientos[-6:]:
+            print(f"    · {e['ts'][:10]} {e['resumen']} → "
+                  f"{e['resultado']} ({e.get('detalle', '')})")
+
+    print(f"  Historia total: {len(episodios)} episodios en N1 "
+          "(auditable, no se borra)")
+    for e in de_hoy[-6:]:
         print(f"  · [{e['tipo']}] {e['resumen']} → {e['resultado']}")
     print("\n  Memoria cruda: memoria/registro_N0.jsonl")
     print("  Episodios:     memoria/episodios_N1.jsonl")
@@ -168,23 +476,90 @@ def main():
     parser = argparse.ArgumentParser(description="IADN v0.1 — El primer latido")
     parser.add_argument("--mock", action="store_true",
                         help="sin modelo: prueba el bucle completo")
+    parser.add_argument("--mundo", choices=["rejilla", "archivos"],
+                        default="rejilla",
+                        help="mundo donde vive el organismo (v0.4: archivos "
+                             "= explorar tu carpeta de Descargas, solo "
+                             "lectura)")
     parser.add_argument("--reaprender", action="store_true",
                         help="olvida la habilidad validada y reaprende")
+    parser.add_argument("--vivir", type=int, default=None, metavar="N",
+                        help="ciclo vital: N episodios autónomos en mundos "
+                             "inéditos (0 = indefinido hasta Ctrl+C)")
     parser.add_argument("--semilla", type=int, default=None,
                         help="fija el mundo aleatorio (para grabar la demo)")
+    parser.add_argument("--dormir", action="store_true",
+                        help="solo el sueño (v0.3): el Lector Ajeno destila "
+                             "los fallos pendientes en lecciones N2")
+    parser.add_argument("--dificil", action="store_true",
+                        help="con --entrenar (v0.7): gimnasio2, órdenes "
+                             "encadenadas por etapas (2-3 por problema)")
+    parser.add_argument("--entrenar", action="store_true",
+                        help="gimnasio (v0.5): ensayo-error contra 10 "
+                             "problemas fijos, con puntuación abierta y la "
+                             "trayectoria de cada fallo devuelta al consejo")
     args = parser.parse_args()
     consejo.MOCK = args.mock
+    firma = ("mundo-archivos:v1" if args.mundo == "archivos"
+             else config.FIRMA_CONTEXTO)
+
+    if args.dormir:
+        if not args.mock and not consejo.ollama_disponible():
+            print("\n⚠️  No encuentro Ollama en localhost:11434.")
+            print("    Arráncalo (`ollama serve`) o prueba: "
+                  "python main.py --mock --dormir")
+            sys.exit(1)
+        nucleo.verificar_integridad()
+        registro = nucleo.Registro()
+        sueno.dormir(registro)
+        return
 
     banner("IADN v0.1 — EL PRIMER LATIDO 🧬")
     nucleo.verificar_integridad()
     registro = nucleo.Registro()
     dispensador = nucleo.Dispensador(registro)
+    # Marca de sesión en N1: el diario compara desde aquí, no con toda
+    # la historia. Sin marca (N1 antiguo) el diario muestra el acumulado.
+    memoria.guardar_episodio("sesion", f"inicio de sesión (mundo: {args.mundo})",
+                             "exito")
 
+    if args.entrenar:
+        if not args.mock and not consejo.ollama_disponible():
+            print("\n⚠️  No encuentro Ollama en localhost:11434.")
+            print("    Arráncalo (`ollama serve`) o prueba primero: "
+                  "python main.py --mock --entrenar")
+            sys.exit(1)
+        registro.escribe("harness",
+                         f"modelo: {'MOCK' if args.mock else config.MODELO} | "
+                         f"mundo: {args.mundo}")
+        entrenar(registro, dispensador, firma, dificil=args.dificil)
+        sueno.dormir(registro)
+        diario(registro)
+        return
+
+    if args.vivir is not None:
+        if not args.mock and not consejo.ollama_disponible():
+            print("\n⚠️  No encuentro Ollama en localhost:11434.")
+            print("    Arráncalo (`ollama serve`) o prueba primero: "
+                  "python main.py --mock --vivir 2")
+            sys.exit(1)
+        registro.escribe("harness",
+                         f"modelo: {'MOCK' if args.mock else config.MODELO} | "
+                         f"mundo: {args.mundo}")
+        episodios = args.vivir if args.vivir > 0 else 10 ** 9
+        ciclo_vital(registro, dispensador, max_episodios=episodios,
+                    firma=firma)
+        diario(registro)
+        return
     if args.reaprender:
         registro.escribe("harness", "modo reaprender: se ignora el "
                          "camino rápido y se vuelve a deliberar.")
-        aprendida = camino_lento(registro, dispensador)
-    elif habilidades.habilidad_validada(config.FIRMA_CONTEXTO):
+        escuela = mundo_escuela(firma, registro)
+        try:
+            aprendida = camino_lento(registro, dispensador, escuela)
+        finally:
+            archivos.limpiar(escuela)
+    elif habilidades.habilidad_validada(firma):
         registro.escribe("harness", "esta firma de contexto ya es conocida.")
         aprendida = True
     else:
@@ -193,12 +568,17 @@ def main():
             print("    Arráncalo (`ollama serve`) o prueba primero: "
                   "python main.py --mock")
             sys.exit(1)
-        registro.escribe("harness", f"modelo: {'MOCK' if args.mock else config.MODELO}")
-        aprendida = camino_lento(registro, dispensador)
+        registro.escribe("harness", f"modelo: {'MOCK' if args.mock else config.MODELO} | mundo: {args.mundo}")
+        escuela = mundo_escuela(firma, registro)
+        try:
+            aprendida = camino_lento(registro, dispensador, escuela)
+        finally:
+            archivos.limpiar(escuela)
 
     if aprendida:
-        camino_rapido(registro, semilla=args.semilla)
+        camino_rapido(registro, semilla=args.semilla, firma=firma)
 
+    sueno.dormir(registro)
     diario(registro)
 
 

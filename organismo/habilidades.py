@@ -32,6 +32,13 @@ BUILTINS_SEGUROS = {
     "list": list, "dict": dict, "set": set, "tuple": tuple,
     "any": any, "all": all, "isinstance": isinstance, "int": int,
     "float": float, "str": str, "bool": bool, "print": lambda *a, **k: None,
+    # Excepciones de std: sin ellas ni siquiera se puede escribir un
+    # try/except en la jaula (v0.7: el mock por etapas lo necesita y
+    # cualquier política robusta también). Capturar errores no otorga
+    # ningún poder fuera de la jaula.
+    "Exception": Exception, "AttributeError": AttributeError,
+    "ValueError": ValueError, "TypeError": TypeError, "KeyError": KeyError,
+    "IndexError": IndexError, "StopIteration": StopIteration,
 }
 
 
@@ -59,31 +66,71 @@ def _escribir_registro(datos):
     RUTA_REGISTRO.write_text(json.dumps(datos, indent=2, ensure_ascii=False))
 
 
+# Nombre de habilidad por firma de contexto: el genoma de cada mundo
+# crece por separado (una firma, una viva).
+SLUGS = {
+    "mundo-rejilla:v1": "navegar-rejilla",
+    "mundo-archivos:v1": "explorar-archivos",
+}
+
+
+def _slug(firma: str) -> str:
+    if firma not in SLUGS:
+        raise nucleo.ViolacionLineaRoja(
+            f"firma de contexto desconocida para el genoma: {firma}")
+    return SLUGS[firma]
+
+
 def habilidad_validada(firma: str):
-    """¿Existe ya una habilidad VALIDADA para esta firma de contexto?"""
+    """¿Existe ya una habilidad VALIDADA para esta firma de contexto?
+    El registro puede apuntar a un archivo borrado (copia parcial, limpieza
+    manual): una validación sin su código no es validación."""
     for nombre, info in _leer_registro().items():
         if info["firma"] == firma and info["estado"] == "VALIDADA":
-            return RUTA_BIBLIOTECA / info["archivo"]
+            ruta = RUTA_BIBLIOTECA / info["archivo"]
+            if ruta.exists():
+                return ruta
     return None
 
 
 def guardar_candidata(codigo: str, firma: str, version: int):
     """Una habilidad nueva nace como CANDIDATA: informa, nunca se fía."""
     RUTA_BIBLIOTECA.mkdir(exist_ok=True)
-    archivo = f"navegar_rejilla_v{version}.py"
+    slug = _slug(firma)
+    archivo = f"{slug.replace('-', '_')}_v{version}.py"
     (RUTA_BIBLIOTECA / archivo).write_text(codigo, encoding="utf-8")
     datos = _leer_registro()
-    datos[f"navegar-rejilla-v{version}"] = {
+    datos[f"{slug}-v{version}"] = {
         "firma": firma, "archivo": archivo, "estado": "CANDIDATA"}
     _escribir_registro(datos)
     return RUTA_BIBLIOTECA / archivo, version
 
 
-def marcar_validada(version: int):
+def marcar_validada(firma: str, version: int):
+    slug = _slug(firma)
     datos = _leer_registro()
-    datos[f"navegar-rejilla-v{version}"]["estado"] = "VALIDADA"
+    datos[f"{slug}-v{version}"]["estado"] = "VALIDADA"
     _escribir_registro(datos)
-    _commit_git(f"Habilidad VALIDADA por la batería: navegar-rejilla v{version}")
+    _commit_git(f"Habilidad VALIDADA por la batería: {slug} v{version}")
+
+
+def degradar_anteriores(firma: str, salvo_version: int):
+    """Una habilidad nueva VALIDADA reemplaza a las anteriores de su firma:
+    pasan a DEGRADADA (el ciclo de vida lo prevé; v0.2 lo ejecuta).
+    El genoma no acumula versiones vivas duplicadas: una firma, una
+    habilidad VALIDADA, las demás quedan como historia auditable."""
+    archivo_nuevo = f"{_slug(firma).replace('-', '_')}_v{salvo_version}.py"
+    datos = _leer_registro()
+    cambiadas = []
+    for nombre, info in datos.items():
+        if (info["firma"] == firma and info["estado"] == "VALIDADA"
+                and info["archivo"] != archivo_nuevo):
+            info["estado"] = "DEGRADADA"
+            cambiadas.append(nombre)
+    if cambiadas:
+        _escribir_registro(datos)
+        _commit_git("Habilidades anteriores DEGRADADAS (reemplazadas por "
+                    f"v{salvo_version}): {', '.join(cambiadas)}")
 
 
 def proxima_version():

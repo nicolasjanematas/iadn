@@ -15,11 +15,26 @@ OLLAMA_TAGS = "http://localhost:11434/api/tags"
 
 # Límites del mundo
 PASOS_MAX = 40          # pasos máximos por episodio
-INTENTOS_MAX = 3        # intentos de aprendizaje por sesión
+INTENTOS_MAX = 4        # intentos de aprendizaje por sesión
+INTENTOS_ENTRENAMIENTO = 6   # ciclos de ensayo-error del gimnasio (v0.5)
+
+# Consejo completo (v0.6, H4): siete voces en cada deliberación
+# (Perceptor, Planificador, Inquisidor, Senior, Lector Ajeno, Árbitro,
+# y Pepito Grillo mecánico con el único veto). Son 6 llamadas a modelo
+# por deliberación en vez de 2: en local no cuesta dinero, sí tiempo
+# (en CPU puede ser 15-20 min por deliberación). Con False vuelve el
+# consejo clásico de 3 voces.
+CONSEJO_COMPLETO = True
 
 # Ritmo de la demo (segundos entre pasos renderizados)
 RETRASO_LENTO = 0.35    # camino lento: se ve al organismo pensar
 RETRASO_RAPIDO = 0.04   # camino rápido: habilidad validada, sin deliberar
 
-# Firma de contexto: qué "tipo de situación" sabe resolver el organismo
+# Firma de contexto: qué "tipo de situación" sabe resolver el organismo.
+# Cada mundo expone su propia firma (mundo.rejilla.firma / mundo.archivos);
+# esta es la de la rejilla, el mundo por defecto.
 FIRMA_CONTEXTO = "mundo-rejilla:v1"
+
+# MundoArchivos (v0.4): carpeta real que el organismo percibe en SOLO LECTURA.
+# None = tu carpeta de Descargas. Puedes apuntarla a cualquier carpeta.
+RUTA_MUNDO_ARCHIVOS = None

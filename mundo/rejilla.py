@@ -11,6 +11,8 @@ Símbolos del mapa ASCII:
 
 class Mundo:
     ACCIONES = {"N": (-1, 0), "S": (1, 0), "E": (0, 1), "O": (0, -1)}
+    firma = "mundo-rejilla:v1"
+    pasos_max = 40
 
     def __init__(self, mapa_ascii, nombre="mundo"):
         self.nombre = nombre
@@ -56,6 +58,13 @@ class Mundo:
         """Celda a la que llevaría una acción (sin ejecutarla)."""
         df, dc = self.ACCIONES[accion]
         return (self.pos[0] + df, self.pos[1] + dc)
+
+    def accion_valida(self, accion: str) -> bool:
+        return accion in self.ACCIONES
+
+    def repite_sin_avanzar(self, accion: str) -> bool:
+        """True si la acción empuja un muro (no progresa, consume paso)."""
+        return self.objetivo(accion) in self.muros
 
     def paso(self, accion):
         """Ejecuta una acción ya autorizada por el harness."""

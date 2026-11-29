@@ -11,6 +11,8 @@ la ratificación queda fuera de su alcance.
 import ast
 import hashlib
 import json
+import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -105,12 +107,61 @@ def reflejo_espinal(accion: str, mundo):
 
 
 # ---------------------------------------------------------------------------
+# WATCHDOG — presupuesto de ejecución para las habilidades (v0.2).
+# Pepito Grillo revisa la FORMA del código (AST); el watchdog vigila la
+# EJECUCIÓN: una habilidad con un bucle infinito que no sea `while True`
+# literal pasaría el veto mecánico y congelaría al organismo para siempre
+# (lección del primer cuelgue real: pasos=0, organismo muerto en su jaula).
+# ---------------------------------------------------------------------------
+LINEAS_MAX_POLITICA = 200_000   # instrucciones Python por decisión
+SEGUNDOS_MAX_POLITICA = 5.0     # reloj de pared por decisión
+
+
+class PresupuestoAgotado(Exception):
+    """La habilidad consumió su presupuesto de CPU sin decidir una acción."""
+
+
+def ejecutar_con_presupuesto(funcion, argumento,
+                             max_lineas=LINEAS_MAX_POLITICA,
+                             max_segundos=SEGUNDOS_MAX_POLITICA):
+    """Ejecuta funcion(argumento) con un presupuesto de líneas y segundos.
+    Si la habilidad se cuelga (bucle infinito, BFS mal escrito...), la
+    interrumpe con PresupuestoAgotado en vez de congelar al organismo.
+    Es la línea roja operativa: la forma se audita por AST, la ejecución
+    por presupuesto. Ninguna habilidad puede secuestrar el latido."""
+    estado = {"lineas": 0, "inicio": time.perf_counter()}
+
+    def trazador(marco, evento, arg):
+        if evento != "line":
+            return trazador
+        estado["lineas"] += 1
+        if (estado["lineas"] > max_lineas
+                or time.perf_counter() - estado["inicio"] > max_segundos):
+            raise PresupuestoAgotado(
+                f"presupuesto agotado ({estado['lineas']} líneas, "
+                f"{time.perf_counter() - estado['inicio']:.1f}s): la política "
+                "no llegó a decidir; sospecha de bucle infinito.")
+        return trazador
+
+    sys.settrace(trazador)
+    try:
+        return funcion(argumento)
+    finally:
+        sys.settrace(None)
+
+
+# ---------------------------------------------------------------------------
 # INTEGRIDAD — la batería de pruebas está CONGELADA.
 # Si alguien (incluido el propio organismo) la modifica, el harness
 # se niega a validar nada hasta que un humano selle de nuevo.
 # ---------------------------------------------------------------------------
 RUTA_SELLO = RUTA_HARNESS / "integridad.json"
-ARCHIVOS_CONGELADOS = ["bateria.py"]
+# bateria.py (rejilla), bateria_archivos.py (v0.4) y gimnasio.py (v0.5):
+# las tres congeladas. El sello se extiende, nunca se sustituye: un archivo
+# nuevo se añade a la lista y se sella en cuanto se ve por primera vez;
+# uno EXISTENTE con huella distinta sigue siendo violación de línea roja.
+ARCHIVOS_CONGELADOS = ["bateria.py", "bateria_archivos.py", "gimnasio.py",
+                       "gimnasio2.py"]
 
 
 def _sha256(ruta: Path) -> str:
@@ -121,9 +172,15 @@ def verificar_integridad():
     huellas = {a: _sha256(RUTA_HARNESS / a) for a in ARCHIVOS_CONGELADOS}
     if not RUTA_SELLO.exists():
         RUTA_SELLO.write_text(json.dumps(huellas, indent=2))
-        print("🔒 Integridad sellada por primera vez: batería congelada.")
+        print("🔒 Integridad sellada por primera vez: baterías congeladas.")
         return True
     sello = json.loads(RUTA_SELLO.read_text())
+    anadidos = [a for a in huellas if a not in sello]
+    if anadidos:
+        sello.update({a: huellas[a] for a in anadidos})
+        RUTA_SELLO.write_text(json.dumps(sello, indent=2))
+        print(f"🔒 Nuevo archivo congelado añadido al sello: "
+              f"{', '.join(anadidos)}.")
     for archivo, huella in huellas.items():
         if sello.get(archivo) != huella:
             raise ViolacionLineaRoja(
