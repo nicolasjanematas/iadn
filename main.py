@@ -65,6 +65,15 @@ def ejecutar(mundo, politica, retraso, registro):
     trayectoria = []
     while mundo.fin is None and mundo.pasos < pasos_max:
         obs = mundo.observacion()
+        # v0.8.3 — contrato de observación uniforme vivo/aula: el gimnasio
+        # inyecta 'etapa'/'etapas' en cada paso y las habilidades validadas
+        # los leen; el mundo vivo no los tenía y una habilidad 10/10+examen
+        # se estrellaba al paso 0 con KeyError 'etapa' (hallazgo del
+        # control v0.8.2, ctrl-rep1). El mundo vivo declara su verdad: una
+        # sola etapa. ('recordatorio' sigue siendo solo del gimnasio: en
+        # vivo no hay órdenes encadenadas que recordar.)
+        obs.setdefault("etapa", 1)
+        obs.setdefault("etapas", 1)
         try:
             accion = nucleo.ejecutar_con_presupuesto(politica, obs)
         except nucleo.PresupuestoAgotado as e:

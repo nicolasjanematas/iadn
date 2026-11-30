@@ -298,6 +298,15 @@ Tercera auditoría externa, sobre la evidencia de las réplicas: la réplica 1 r
 
 Verificado: 19/19 pruebas (6 de v0.8 + 13 nuevas: torneo con 2 y 3 borradores, empate → original, todo-roto → último, anclajes cruzados por firma, puntuador contra el gimnasio real), corrida completa en modo mock con torneo y examen reservado disparados, sellos byte a byte intactos.
 
+### v0.8.3 — dos hallazgos del experimento de control y un contrato corregido
+
+El experimento de control (consejo breve de 3 voces, 3 réplicas desde cero) cerró con dos hallazgos que esta versión fija o documenta:
+
+- **Contrato de observación uniforme vivo/aula (bug corregido)**. Hallazgo (ctrl-rep1): una habilidad validada 10/10 + examen reservado 10/10 se estrellaba en el mundo vivo al paso 0 con `KeyError 'etapa'` — el gimnasio inyecta `etapa`/`etapas` en la observación de cada paso y el mundo vivo no los llevaba: la política se había sobreajustado al esquema del aula. Desde v0.8.3 `ejecutar()` (todos los caminos vivos) declara la verdad del mundo vivo: `etapa=1, etapas=1`. (`recordatorio` sigue siendo solo del gimnasio: en vivo no hay órdenes encadenadas.)
+- **Límite conocido: el consejo breve no itera sobre su propio fallo (documentado)**. Hallazgo (ctrl-rep3): con voz única sin revisión, el Planificador escribió el mismo bug de paso 0 dos veces (atrapado ambas por el smoke nuevo, sin gastar gimnasio) y después la misma política ingenua cuatro veces seguidas (0/10 idénticos) pese a tener las trayectorias delante; la réplica la salvó el sueño + el examinador, por una puerta de validación más débil. Las voces de revisión no son decoración: son la red que atrapa la política ingenua cuando el modelo pequeño se queda corto. Resultado del control completo: **3 voces = mediana 1 ciclo (2/3), pero el peor caso nunca pasó el gimnasio difícil; 7 voces = 3/3 con examen 10/10**. La variante abierta para simplificar sin perder revisión: 1 voz × 3 propuestas + torneo mecánico.
+
+Verificado: 21/21 pruebas (las 19 de v0.8.2 + contrato vivo sin crash + setdefault no pisa campos existentes), corrida mock completa, sellos byte a byte intactos.
+
 ### Estado del arte de las piezas
 
 Pieza por pieza, casi todo existe en algún paper: auto-reescritura validada contra benchmarks (Darwin Gödel Machine, Sakana AI), consolidación y sueño a nivel de pesos (SLEEP, Google Research), bibliotecas de habilidades (Voyager, Agent Skills), memoria persistente (Letta, Agent Zero), auto-crítica (Reflexion), motivación intrínseca (la literatura de curiosidad de Schmidhuber).
