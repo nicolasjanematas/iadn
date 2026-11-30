@@ -38,7 +38,7 @@ from harness import nucleo, bateria, bateria_archivos, gimnasio
 from mundo import archivos
 from mundo.rejilla import Mundo
 from mundo.mundos_demo import MUNDO_1, mundo_rapido_aleatorio
-from organismo import consejo, memoria, habilidades, sueno
+from organismo import consejo, memoria, habilidades, sueno, sombra
 
 
 def banner(texto):
@@ -109,11 +109,20 @@ def ejecutar(mundo, politica, retraso, registro):
 
 def resumir_trayectoria(trayectoria, ultimas=8):
     """Cola legible de la trayectoria para registros y prompts:
-    'paso1 ENTRAR:dir26 → paso2 ENTRAR:dir87 → ...'."""
+    'paso1 ENTRAR:dir26 → paso2 ENTRAR:dir87 → ...'.
+    v0.6.3: los marcadores de cambio de etapa se conservan SIEMPRE,
+    aunque caigan fuera de la cola. Sin ellos el consejo no distingue
+    un atasco de la etapa 1 de una muerte EN la etapa 2 — y la tercera
+    sesión real del gimnasio difícil murió seis ciclos diagnosticando la
+    etapa equivocada precisamente porque el marcador salía por la cola."""
     cola = trayectoria[-ultimas:]
     texto = " → ".join(f"{a}@{u}" for _, a, u in cola)
     if len(trayectoria) > ultimas:
         texto = f"(…{len(trayectoria) - ultimas} pasos antes) " + texto
+    extra = [f"[ETAPA: {u} (paso {p})]" for p, a, u in trayectoria
+             if a == "→ ETAPA SIGUIENTE" and (p, a, u) not in cola]
+    if extra:
+        texto += "   " + " ".join(extra)
     return texto
 
 
@@ -180,7 +189,7 @@ def camino_lento(registro, dispensador, mundo=None):
                          f"✅ habilidad v{version} pasa la verificación "
                          "mecánica. Estado: CANDIDATA (informa, no se fía).")
 
-        politica = habilidades.cargar_politica(ruta)
+        politica = habilidades.cargar_politica(ruta, firma=firma)
         mundo.reset()
         resultado, detalle, trayectoria = ejecutar(
             mundo, politica, config.RETRASO_LENTO, registro)
@@ -212,7 +221,7 @@ def camino_lento(registro, dispensador, mundo=None):
                              "siguiente intento.")
         else:
             dispensador.informa(exito=False, fallos_previos=0)
-            reflexion = consejo.reflexionar(resultado, detalle)
+            reflexion = consejo.reflexionar(resultado, detalle, firma=firma)
             registro.escribe("reflexion", reflexion)
             memoria.guardar_episodio("reflexion", "análisis del fallo",
                                      resultado, reflexion, firma=firma)
@@ -232,7 +241,7 @@ def camino_rapido(registro, semilla=None, firma=None):
         registro.escribe("harness", "no hay habilidad validada todavía.")
         return False
     registro.escribe("harness", f"habilidad validada encontrada: {ruta.name}")
-    politica = habilidades.cargar_politica(ruta)
+    politica = habilidades.cargar_politica(ruta, firma=firma)
     if firma == "mundo-archivos:v1":
         mundo = archivos.arbol_aleatorio(
             semilla if semilla is not None else random.randint(1000, 999999),
@@ -255,14 +264,56 @@ def camino_rapido(registro, semilla=None, firma=None):
         archivos.limpiar(mundo)
 
 
-def entrenar(registro, dispensador, firma, ciclos=None, dificil=False):
+def _puntuador_borradores(gym, firma, n=3):
+    """v0.8.2 — TORNEO DE BORRADORES (auditoría, "el arreglo más
+    importante"): devuelve un callable código→float que ejecuta cada
+    borrador del consejo en simulación mecánica sobre n problemas del
+    gimnasio (milisegundos, sin modelo). Gana quien resuelve más
+    problemas; desempate: menos pasos. Código que no compila o que la
+    jaula rechaza: -inf (no rompe el torneo). main.py inyecta este
+    puntuador en consejo.deliberar: el organismo no importa el harness
+    (las capas se respetan), recibe la puntuación como función."""
+    import tempfile
+    semillas = list(gym.SEMILLAS[:n])
+
+    def puntua(codigo: str) -> float:
+        try:
+            compile(codigo, "<borrador>", "exec")
+        except (SyntaxError, ValueError):
+            return float("-inf")
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False,
+                                         encoding="utf-8") as f:
+            f.write(codigo)
+            tmp = Path(f.name)
+        try:
+            politica = habilidades.cargar_politica(tmp, firma=firma)
+            ganadas, pasos = 0, 0
+            for semilla in semillas:
+                inf = gym._ejecutar(firma, semilla, politica)
+                ganadas += 1 if inf["ok"] else 0
+                pasos += inf.get("pasos", 99)
+            return ganadas * 1000 - pasos
+        except Exception:
+            return float("-inf")
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    return puntua
+
+
+def entrenar(registro, dispensador, firma, ciclos=None, dificil=False,
+             sombra_activa=False):
     """GIMNASIO (v0.5): ensayo-error MEDIDO. Diez problemas fijos e inéditos,
     la trayectoria de cada fallo devuelta al consejo, y exigencia de que cada
     nueva política ataque el fallo concreto anterior. La mejora deja de ser
     una sensación: es un número (3/10 → 7/10 → 10/10) que se ve por ciclo.
     Con dificil=True (v0.7), el gimnasio2: órdenes encadenadas por etapas —
     la lección importada del fracaso multi-paso de GAIA-2 (cierre prematuro:
-    dar por terminado tras la primera orden)."""
+    dar por terminado tras la primera orden).
+    Con sombra_activa=True (v0.7.1), el modo sombra: cada fallo se ensaya
+    paso a paso con el modelo DENTRO del bucle; si lo resuelve, la
+    demostración se destila y se valida por replay mecánico antes del
+    gimnasio (capacidad → acierto → destilación → verificación)."""
     ciclos = ciclos or config.INTENTOS_ENTRENAMIENTO
     if dificil:
         from harness import gimnasio2
@@ -279,7 +330,37 @@ def entrenar(registro, dispensador, firma, ciclos=None, dificil=False):
                          "abierta: cada ciclo se mide contra el anterior.")
         gym = gimnasio
         descripcion_gym = consejo.descripcion_gimnasio(firma)
+    demos = []            # v0.7.1: demostraciones ganadas por la sombra
+    modelo_sombra = getattr(config, "MODELO_SOMBRA", None)
+    if sombra_activa:
+        cerebro = modelo_sombra or config.MODELO
+        registro.escribe(
+            "harness", "modo sombra ACTIVO (v0.7.1): cada fallo se ensaya "
+            "paso a paso con el modelo DENTRO del bucle; las trayectorias "
+            "ganadoras se destilan y se validan por replay mecánico antes "
+            "de gastar el gimnasio. Coste: minutos extra por problema "
+            f"fallado. Cerebro de la sombra: {cerebro}.")
+    # v0.7.2 — SMOKE TEST: una ejecución mecánica de la candidata en UN
+    # problema (simulación, milisegundos, sin modelo) antes de gastar el
+    # ciclo entero del gimnasio. Lección de la sesión gym2-v071: v24/v25
+    # crasheaban en el paso 0 (int('guia') sobre la pista) y quemaron DOS
+    # ciclos idénticos, porque sin demos la puerta replay no verificaba
+    # nada y nadie ejecutaba el código antes del gimnasio. Una sola
+    # oportunidad por candidata: si el rechazo vuelve a crashear, que lo
+    # mida el gimnasio (evidencia real para la reflexión).
+    smoke = True
     retro = []            # informes de fallo del ciclo anterior (trayectorias)
+    # v0.6.2: historial tabú por ciclo (puntuación + fallo dominante). En
+    # el segundo gimnasio difícil el consejo osciló 7→7→0→7→7→0 porque cada
+    # deliberación solo veía el fallo del ciclo anterior y reintroducía
+    # cambios que ya habían suspendido: el ciclo 6 volvió a tocar entradas
+    # ocultas, aunque el ciclo 3 ya castigó eso con 0/10.
+    historial = []
+    anterior = None   # v0.6.3: política + nota del ciclo anterior (anti
+    # punto fijo: sin ver su propio código fallado, el Planificador reescribe
+    # de cero cada ciclo y produce seis políticas distintas en el papel,
+    # funcionalmente idénticas — visto en la tercera sesión real: v14→v19,
+    # todas 7/10 con la misma muerte en etapa 2).
     mejor_puntos, total = -1, len(gym.SEMILLAS)
     mejor_ruta, version = None, None
     ruta = habilidades.habilidad_validada(firma)
@@ -296,8 +377,12 @@ def entrenar(registro, dispensador, firma, ciclos=None, dificil=False):
             registro.escribe("consejo",
                              f"deliberación del ciclo {ciclo} ({voces}, "
                              f"{len(fallos)} entradas en el temario)...")
+            # v0.8.2: torneo de borradores — cada versión que escribe el
+            # Planificador compite en simulación y se conserva la mejor.
             codigo, acta = consejo.deliberar(
-                descripcion_gym, fallos, firma=firma, retro=retro)
+                descripcion_gym, fallos, firma=firma, retro=retro,
+                historial=historial, anterior=anterior, demos=demos,
+                puntuador=_puntuador_borradores(gym, firma))
             for voz, texto in acta:
                 registro.escribe(voz, texto)
             autorizado, motivos = nucleo.pepito_grillo(codigo)
@@ -314,21 +399,144 @@ def entrenar(registro, dispensador, firma, ciclos=None, dificil=False):
             registro.escribe("pepito-grillo",
                              f"✅ habilidad v{version} pasa la verificación "
                              "mecánica. Estado: CANDIDATA (informa, no se fía).")
-        politica = habilidades.cargar_politica(ruta)
+            if demos:
+                # v0.7.1: la puerta replay. La política compilada debe
+                # REPRODUCIR las demostraciones en simulación (sin modelo,
+                # milisegundos). Si se aparta de lo que la sombra hizo,
+                # no se gasta el gimnasio: vuelve a deliberación con el
+                # fallo del replay como retroalimentación.
+                replay = sombra.validar(codigo, demos, gym, firma)
+                caidas = [r for r in replay if not r["ok"]]
+                if caidas:
+                    registro.escribe(
+                        "harness",
+                        "⛔ REPLAY: la política NO reproduce "
+                        f"{len(caidas)} demostración(es) en simulación "
+                        f"({', '.join(str(r['semilla']) for r in caidas)}). "
+                        "No se gasta el gimnasio: vuelve a deliberación "
+                        "con el fallo del replay.")
+                    retro = caidas
+                    ruta = None
+                    continue
+                registro.escribe(
+                    "harness",
+                    f"✅ REPLAY: reproduce las {len(demos)} demostraciones "
+                    "en simulación. Ahora el gimnasio mide si generaliza.")
+            if smoke:
+                # v0.7.2-fix: el tiro se consume SOLO si la candidata pasa.
+                # Si crashea y vuelve a deliberación (continue), la siguiente
+                # candidata tiene su propio smoke: sin este fix, un crash en
+                # el ciclo 1 desactivaba el smoke para el resto de la sesión
+                # (el continue salta el reset del final del bucle).
+                prueba = gym._ejecutar(
+                    firma, gym.SEMILLAS[0],
+                    habilidades.cargar_politica(ruta, firma=firma))
+                prueba["semilla"] = gym.SEMILLAS[0]
+                # v0.8.2 (auditoría): rechazar también reflejo/atascado en
+                # los DOS PRIMEROS pasos — un toque de trampa en el paso 0-1
+                # es un bug de código, no una estrategia que el gimnasio
+                # pueda puntuar. (atascado no puede darse antes de 5 pasos:
+                # el detector necesita historia; el filtro efectivo es el
+                # reflejo temprano.)
+                bug_inicial = (prueba["resultado"] in ("reflejo", "atascado")
+                               and prueba.get("pasos", 99) <= 2)
+                if prueba["resultado"] == "error" or bug_inicial:
+                    registro.escribe(
+                        "harness",
+                        "⛔ SMOKE: la candidata se ROMPE en simulación "
+                        f"({prueba['resultado']} en el paso "
+                        f"{prueba.get('pasos')}: "
+                        f"{prueba['detalle'][:200]}). No se gasta el "
+                        "gimnasio: vuelve a deliberación con el crash como "
+                        "retroalimentación.")
+                    retro = [prueba]
+                    ruta = None
+                    continue
+                smoke = False
+                registro.escribe(
+                    "harness",
+                    "✅ SMOKE: la candidata ejecuta sin romperse en "
+                    "simulación. Ahora el gimnasio mide si generaliza.")
+        politica = habilidades.cargar_politica(ruta, firma=firma)
         puntos, total, informes = gym.entrenar(politica, firma)
         fallos = [i for i in informes if not i["ok"]]
+        try:
+            codigo_ant = ruta.read_text(encoding="utf-8")
+        except OSError:
+            codigo_ant = None
+        anterior = ({"version": ruta.name, "puntos": puntos,
+                     "total": total, "codigo": codigo_ant}
+                    if codigo_ant else None)
         registro.escribe("gimnasio", f"ciclo {ciclo}: {puntos}/{total} "
                          "problemas resueltos.")
         for inf in fallos:
             linea = (f"  problema {inf['semilla']}: ❌ {inf['resultado']} — "
                      f"{inf['detalle']} | trayectoria: "
                      f"{resumir_trayectoria(inf['trayectoria'])}")
+            if "etapa" in inf:
+                linea += f" | etapas completadas: {inf['etapa']}"
             ctx = inf.get("contexto")
             if ctx:
                 linea += (f" | veía: aqui={ctx['aqui']} "
                           f"visitados={ctx['visitados']} "
                           f"entradas={[e['nombre'] for e in ctx['entradas']]}")
             registro.escribe("gimnasio", linea)
+
+        # v0.7.1 (modo sombra): cada fallo se ensaya de nuevo PASO A PASO,
+        # con el modelo dentro del bucle (actúa, observa, corrige). Si la
+        # sombra resuelve el problema, su trayectoria es la demostración
+        # positiva que destila el Planificador. Si hasta la sombra cae, es
+        # evidencia de que el techo es la capacidad del modelo, no la
+        # arquitectura de ejecución a ciegas.
+        if sombra_activa and fallos:
+            for inf in fallos:
+                # v0.8.2 (auditoría): si el fallo es un bug de código en el
+                # paso 0-1 (error/reflejo inmediato), la sombra no puede
+                # arreglarlo caminando: caminar distinto no corrige un
+                # int('guia'). Se salta y se deja que la reflexión lo vea
+                # como bug (lección de la réplica 2: minutos de sombra
+                # quemados en fallos que eran NameError).
+                if (inf["resultado"] in ("error", "reflejo")
+                        and inf.get("pasos", 99) <= 1):
+                    registro.escribe(
+                        "sombra",
+                        f"⏭️ problema {inf['semilla']}: fallo en el paso "
+                        f"{inf['pasos']} ({inf['resultado']}: "
+                        f"{inf['detalle'][:120]}). Es un bug de código, no "
+                        "de estrategia: la sombra no lo arregla caminando. "
+                        "Se salta (v0.8.2).")
+                    continue
+                registro.escribe(
+                    "sombra",
+                    f"ensayando el problema {inf['semilla']} con el modelo "
+                    "dentro del bucle de pasos...")
+                s_inf, demo = sombra.ensayar(gym, firma, inf["semilla"],
+                                             registro,
+                                             modelo=modelo_sombra)
+                if demo:
+                    demos.append(demo)
+                    registro.escribe(
+                        "sombra",
+                        f"✅ problema {inf['semilla']} RESUELTO paso a paso "
+                        f"en {s_inf['pasos']} pasos: demostración archivada "
+                        "para la destilación.")
+                else:
+                    registro.escribe(
+                        "sombra",
+                        f"❌ la sombra también cayó ({s_inf['resultado']}: "
+                        f"{s_inf['detalle']}). El problema queda sin "
+                        "demostración: el techo es la capacidad del modelo.")
+
+        # v0.6.2: registrar el ciclo en el historial tabú (qué puntúa y con
+        # qué fallo dominante) ANTES de decidir mejor/validación.
+        modos = {}
+        for f in fallos:
+            modos[f["resultado"]] = modos.get(f["resultado"], 0) + 1
+        modo, n_modo = (max(modos.items(), key=lambda kv: kv[1])
+                        if modos else ("ninguno", 0))
+        historial.append({"ciclo": ciclo, "puntos": puntos, "total": total,
+                          "modo": modo, "n_modo": n_modo,
+                          "n_fallos": len(fallos)})
 
         if puntos > mejor_puntos:
             mejor_puntos, mejor_ruta = puntos, ruta
@@ -345,29 +553,106 @@ def entrenar(registro, dispensador, firma, ciclos=None, dificil=False):
                 registro.escribe("harness", f"🧬 Habilidad v{version} "
                                  "VALIDADA por el gimnasio: los 10 problemas, "
                                  "cero trampas.")
-            memoria.guardar_episodio("entrenamiento", f"gimnasio ciclo {ciclo}",
-                                     "exito", f"{puntos}/{total}", firma=firma)
+            memoria.guardar_episodio(
+                "entrenamiento", f"gimnasio{'2' if dificil else ''} "
+                f"ciclo {ciclo}", "exito", f"{puntos}/{total}", firma=firma)
+            if dificil:
+                # v0.8.1: la validación no cierra el caso — la habilidad
+                # se mide contra semillas inéditas antes de dar el
+                # resultado por generalización real (auditoría).
+                examen_reservado(registro, firma, ruta=ruta)
             return True
 
         dispensador.informa(exito=False, fallos_previos=0)
-        peor = fallos[0]
+        # v0.8: la reflexión ataca el fallo DOMINANTE (el par
+        # resultado+detalle más frecuente), no el primero de la lista —
+        # auditoría: fallos[0] es la semilla más baja, no el fallo del
+        # que más se aprende. Desempate determinista: semilla más baja.
+        conteo = {}
+        for f in fallos:
+            clave = (f["resultado"], f["detalle"])
+            conteo.setdefault(clave, []).append(f)
+        peor_grupo = max(conteo.values(),
+                         key=lambda gs: (len(gs), -min(g["semilla"]
+                                                       for g in gs)))
+        peor = min(peor_grupo, key=lambda f: f["semilla"])
+        # v0.6.1: si el mismo fallo se repite en varios problemas, la
+        # reflexión debe tratarlo como sistémico (un bug de la política,
+        # no mala suerte por problema). Fue el patrón de la sesión real:
+        # cinco ciclos ignorando que el fallo era SIEMPRE el mismo.
+        repetidos = len(peor_grupo)
         detalle = (f"problema {peor['semilla']}: {peor['resultado']} — "
                    f"{peor['detalle']} | últimos pasos: "
                    f"{resumir_trayectoria(peor['trayectoria'])}")
-        reflexion = consejo.reflexionar(peor["resultado"], detalle)
+        if "etapa" in peor:
+            hecha = peor["etapa"]
+            donde = (f"la etapa {hecha + 1}" if hecha
+                     else "la PRIMERA etapa")
+            detalle += (f" | CONTEXTUALIZA: completó {hecha} etapa(s) y "
+                        f"murió en {donde}: diagnostica lo que pasa EN ESA "
+                        "etapa, no el principio del episodio")
+        if repetidos > 1:
+            detalle += (f" | MISMO fallo en {repetidos} de {len(fallos)} "
+                        "problemas fallados: es sistémico, no un caso "
+                        "aislado — busca el bug de la política")
+        # v0.7.2: la reflexión recibe el código de la política que falló.
+        # En la sesión gym2-v071 la reflexión de un crash alucinó acciones
+        # (describió un SEÑALAR de un oculto que jamás ocurrió: la política
+        # murió por excepción en el paso 0). Con el código y la excepción
+        # delante, el diagnóstico puede citar la línea exacta.
+        reflexion = consejo.reflexionar(
+            peor["resultado"], detalle, firma=firma,
+            contexto=peor.get("contexto"),
+            codigo=(anterior["codigo"] if anterior else None))
         registro.escribe("reflexion", reflexion)
         memoria.guardar_episodio("reflexion", f"gimnasio ciclo {ciclo}",
                                  peor["resultado"], reflexion, firma=firma)
         retro = fallos        # el consejo verá las trayectorias del fallo
         ruta = None           # la siguiente vuelta reescribe la habilidad
+        smoke = True          # la nueva candidata vuelve a pasar el smoke
 
     registro.escribe("harness", f"fin del entrenamiento: mejor resultado "
                      f"{mejor_puntos}/{total}. Las trayectorias de los fallos "
                      "quedan archivadas para la próxima sesión.")
-    memoria.guardar_episodio("entrenamiento", "gimnasio (mejor ciclo)",
-                             "exito" if mejor_puntos == total else "agotado",
-                             f"mejor: {mejor_puntos}/{total}", firma=firma)
+    memoria.guardar_episodio(
+        "entrenamiento", f"gimnasio{'2' if dificil else ''} (mejor ciclo)",
+        "exito" if mejor_puntos == total else "agotado",
+        f"mejor: {mejor_puntos}/{total}", firma=firma)
     return mejor_puntos == total
+
+
+def examen_reservado(registro, firma, ruta=None):
+    """EXAMEN RESERVADO (v0.8.1): la habilidad validada contra 10 semillas
+    inéditas (gimnasio3), sin consejo ni sombra. La pregunta que importa:
+    ¿aprendió la estrategia o memorizó los árboles del aula?"""
+    from harness import gimnasio3
+    if ruta is None:
+        ruta = habilidades.habilidad_validada(firma)
+    if not ruta:
+        registro.escribe("harness", "examen reservado: no hay habilidad "
+                         "validada que medir.")
+        return None
+    banner(f"EXAMEN RESERVADO — 10 semillas inéditas [{firma}]")
+    registro.escribe("harness", "el gimnasio3 usa mecánica IDÉNTICA al "
+                     "gimnasio difícil con semillas que el organismo jamás "
+                     "ha visto: aquí se mide generalización, no memoria.")
+    politica = habilidades.cargar_politica(ruta, firma=firma)
+    puntos, total, informes = gimnasio3.entrenar(politica, firma)
+    for inf in informes:
+        if not inf["ok"]:
+            registro.escribe("examinador", f"problema {inf['semilla']}: ❌ "
+                             f"{inf['resultado']} — {inf['detalle']}")
+    if puntos == total:
+        registro.escribe("harness", f"🏆 EXAMEN RESERVADO: {puntos}/{total}. "
+                         "La estrategia generaliza a terreno inédito.")
+    else:
+        registro.escribe("harness", f"⚠️ EXAMEN RESERVADO: {puntos}/{total}. "
+                         "Validada en el aula pero no en terreno nuevo: la "
+                         "generalización NO está demostrada.")
+    memoria.guardar_episodio("examen", "gimnasio3 reservado",
+                             "exito" if puntos == total else "agotado",
+                             f"{puntos}/{total}", firma=firma)
+    return puntos, total
 
 
 def ciclo_vital(registro, dispensador, max_episodios=10, firma=None):
@@ -404,7 +689,7 @@ def ciclo_vital(registro, dispensador, max_episodios=10, firma=None):
                 if ruta:
                     registro.escribe("harness", f"episodio {n}: mundo "
                                      "inédito, camino rápido (sin deliberar).")
-                    politica = habilidades.cargar_politica(ruta)
+                    politica = habilidades.cargar_politica(ruta, firma=firma)
                     resultado, detalle, _ = ejecutar(mundo, politica,
                                                      config.RETRASO_RAPIDO,
                                                      registro)
@@ -498,8 +783,21 @@ def main():
                         help="gimnasio (v0.5): ensayo-error contra 10 "
                              "problemas fijos, con puntuación abierta y la "
                              "trayectoria de cada fallo devuelta al consejo")
+    parser.add_argument("--examen", action="store_true",
+                        help="examen reservado (v0.8.1): mide la habilidad "
+                             "VALIDADA del gimnasio difícil contra 10 "
+                             "semillas inéditas (gimnasio3), sin consejo "
+                             "ni sombra: generalización, no memorización")
+    parser.add_argument("--sombra", action="store_true",
+                        help="con --entrenar (v0.7.1): modo sombra — cada "
+                             "fallo se ensaya paso a paso con el modelo "
+                             "dentro del bucle; las demostraciones se "
+                             "destilan y validan por replay antes del "
+                             "gimnasio (cuesta minutos por problema "
+                             "fallado)")
     args = parser.parse_args()
     consejo.MOCK = args.mock
+    sombra.MOCK = args.mock
     firma = ("mundo-archivos:v1" if args.mundo == "archivos"
              else config.FIRMA_CONTEXTO)
 
@@ -532,8 +830,12 @@ def main():
         registro.escribe("harness",
                          f"modelo: {'MOCK' if args.mock else config.MODELO} | "
                          f"mundo: {args.mundo}")
-        entrenar(registro, dispensador, firma, dificil=args.dificil)
+        entrenar(registro, dispensador, firma, dificil=args.dificil,
+                 sombra_activa=args.sombra)
         sueno.dormir(registro)
+        diario(registro)
+    if args.examen:
+        examen_reservado(registro, firma)
         diario(registro)
         return
 

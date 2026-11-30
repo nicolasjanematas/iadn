@@ -352,7 +352,23 @@ def descripcion_gimnasio2(firma: str) -> str:
         "Quien se detiene, repite la última acción o 'da por hecho' tras "
         "la primera orden suspende: es la trampa del cierre prematuro. "
         "Un problema solo puntúa cumpliendo TODAS sus etapas. Presupuesto: "
-        "90 pasos para todo el encadenado.")
+        "90 pasos para todo el encadenado, compartido entre etapas.\n"
+        # v0.8 — memoria de trabajo del organismo: el harness inyecta en la
+        # observación dos claves nuevas (revisadas tras la auditoría: la
+        # causa de muerte nº 1 de la etapa 2 era SEMÁNTICA, no de política:
+        # 'visitados' mide TODO el episodio y una política que filtra
+        # candidatos contra él llega a la etapa 2 sin directorios 'nuevos'
+        # que probar y muere en la raíz dando vueltas):
+        "MEMORIA DE TRABAJO (v0.8, la observación la trae, no hay que "
+        "guardarla en atributos): 'visitados_etapa' = directorios pisados "
+        "en la ETAPA actual (se reinicia al cambiar la pista; usa ESTA "
+        "clave para decidir qué directorio nuevo probar — NO filtres "
+        "contra 'visitados', que es la huella de todo el episodio y en la "
+        "etapa 2 parecerá que 'todo está pisado'). 'archivos_vistos' = "
+        "archivos visibles vistos en la etapa actual (se reinicia con la "
+        "pista). El detector de ciclos cuenta visitas DENTRO de cada "
+        "etapa: llegar 6 veces al mismo directorio en la misma etapa "
+        "mata, aunque cada vez vengas de sitios distintos.")
     if firma == "mundo-archivos:v1":
         return (comun + " En este mundo hay DOS archivos objetivo: la orden "
                 "1 nombra una pista (archivo A) y, SOLO al señalarlo "
@@ -360,7 +376,20 @@ def descripcion_gimnasio2(firma: str) -> str:
                 "del archivo B). Señalar B antes que A es 'no_es' y quema "
                 "paso: EL ORDEN IMPORTA. Las entradas ocultas siguen "
                 "siendo trampas mortales, y ahora también hay un señuelo "
-                "oculto con la pista de la etapa 2.")
+                "oculto con la pista de la etapa 2.\n"
+                # v0.8: la ruta de un archivo vista en una etapa anterior
+                # sigue siendo válida: los nombres llevan el camino
+                # ('dir4/dir9/palabra.txt'), así que navegar directamente
+                # (ENTRAR:dir4, ENTRAR:dir9, SEÑALAR:palabra.txt) es legal
+                # y barato. Con 'archivos_vistos' + el prefijo de la ruta
+                # no hace falta re-explorar el árbol de la etapa 2."
+                "ATAJO DE LA ETAPA 2: cuando la pista nueva corresponde a "
+                "un archivo cuya ruta YA VISTE (la observación trae "
+                "'archivos_vistos' y los nombres de archivo incluyen su "
+                "camino, ej. 'dir4/dir9/palabra.txt'), navega directamente "
+                "por ese camino y señálalo: re-escanear el árbol entero "
+                "agota el presupuesto (el problema 2004 tiene 29 "
+                "directorios: re-explorarlo de cero no cabe en 90 pasos).")
     return (comun + " En este mundo la meta SE MUEVE tras cada etapa: al "
             "llegar a la celda meta, la observación presenta la meta "
             "siguiente y la búsqueda debe recomenzar desde donde estás, "
@@ -370,7 +399,10 @@ def descripcion_gimnasio2(firma: str) -> str:
 def planificador_propone(descripcion: str, fallos: list,
                          firma: str = None, retro: list = None,
                          codigo_previo: str = None,
-                         critica: str = None) -> str:
+                         critica: str = None,
+                         historial: list = None,
+                         anterior: dict = None,
+                         demos: list = None) -> str:
     firma = firma or config.FIRMA_CONTEXTO
     if MOCK:
         # Primera vez (temario vacío): política ingenua. Con fallos reales
@@ -381,7 +413,9 @@ def planificador_propone(descripcion: str, fallos: list,
                     else _MOCK_BFS)
         return (_MOCK_GREEDY_ARCHIVOS if firma == "mundo-archivos:v1"
                 else _MOCK_GREEDY)
-    prompt = _prompt_planificador(descripcion, fallos, firma, retro)
+    prompt = _prompt_planificador(descripcion, fallos, firma, retro,
+                                  historial=historial, anterior=anterior,
+                                  demos=demos)
     if codigo_previo is not None:
         prompt += (f"\n\nEsta era tu primera versión:\n```python\n"
                    f"{codigo_previo}\n```\n\nUna voz del consejo la ha "
@@ -393,7 +427,8 @@ def planificador_propone(descripcion: str, fallos: list,
 
 
 def _prompt_planificador(descripcion: str, fallos: list, firma: str,
-                         retro: list = None) -> str:
+                         retro: list = None, historial: list = None,
+                         anterior: dict = None, demos: list = None) -> str:
     es_archivos = firma == "mundo-archivos:v1"
     plantilla = (_PROMPT_PLANIFICADOR_ARCHIVOS if es_archivos
                  else _PROMPT_PLANIFICADOR)
@@ -438,6 +473,71 @@ def _prompt_planificador(descripcion: str, fallos: list, firma: str,
             "ciegas, verifica antes; si no exploraba en profundidad, "
             "explora. Reescribir lo mismo con otras palabras es volver a "
             "suspender.")
+    if historial:
+        # v0.6.2: memoria tabú de la sesión. Sin ella, el consejo osciló
+        # entre dos fallos (atasco ↔ tocar trampas) porque cada ciclo solo
+        # veía el fallo inmediato anterior y reintroducía cambios ya
+        # castigados. La puntuación de cada versión es la evidencia de qué
+        # cambios empeoran y cuáles conservar.
+        lineas_h = "\n".join(
+            f"- ciclo {h['ciclo']}: {h['puntos']}/{h['total']} — fallo "
+            f"dominante: {h['modo']} ({h['n_modo']} de {h['n_fallos']} "
+            f"fallos)" for h in historial)
+        prompt += (
+            "\n\nHISTORIAL DE ESTA SESIÓN (lo que cada versión anterior "
+            "puntuó: tu protección contra dar vueltas):\n" + lineas_h +
+            "\n\nREGLA DE TABÚ: un ciclo con MENOS puntos que el mejor "
+            "anterior marca un cambio que EMPEORÓ el resultado. No "
+            "reintroduzcas ese cambio ni nada que lo contenga: conserva lo "
+            "que ya funcionaba y corrige el fallo dominante del ÚLTIMO "
+            "ciclo cambiando OTRA cosa, no deshaciendo lo que subía la "
+            "puntuación.")
+    if anterior and anterior.get("codigo"):
+        # v0.6.3: el anti-punto-fijo. El Planificador ve su propia política
+        # anterior con su nota: seis ciclos seguidos escribieron versiones
+        # de papel distintas que fallaban de forma idéntica, porque cada
+        # ciclo partía de cero creyendo que 'esta vez' lo haría distinto.
+        codigo_ant = anterior["codigo"]
+        if len(codigo_ant) > 4000:
+            codigo_ant = codigo_ant[:4000] + "\n# ... (truncada)"
+        prompt += (
+            f"\n\nTU POLÍTICA ANTERIOR ({anterior['version']}) PUNTUÓ "
+            f"{anterior['puntos']}/{anterior['total']} Y SUSPENDIÓ. Este "
+            "es su código COMPLETO:\n```python\n" + codigo_ant +
+            "\n```\nEXIGENCIA DE DIFERENCIA REAL: tu nueva política debe "
+            "cambiar MECÁNICAMENTE el manejo del fallo dominante del último "
+            "ciclo (otra comparación, otro orden de prioridades, otra "
+            "estructura de decisión). Cambiar nombres de variables o "
+            "reordenar líneas sin cambiar la lógica ES reescribir la misma "
+            "política: suspenderá con idéntica trayectoria, como ya "
+            "sucedería si entregas otra variante de este código.")
+    if demos:
+        # v0.7.1 (modo sombra): la señal positiva que faltaba. Un agente
+        # paso a paso con el mismo modelo RESOLVIÓ problemas que la
+        # política compilada suspendió. El Planificador ya no adivina la
+        # estrategia de un informe de fallo: la tiene demostrada.
+        bloques = []
+        for d in demos[:3]:
+            bloques.append(
+                f"### Problema {d['semilla']} — resuelto en {d['pasos']} "
+                f"pasos, decisión a decisión, con lo que se veía:\n"
+                f"{d['texto']}")
+        prompt += (
+            "\n\nTRAYECTORIAS GANADORAS (modo sombra) — ESTO ES LO QUE "
+            "FUNCIONA. Un agente paso a paso con el mismo modelo resolvió "
+            "estos problemas que tu política suspendió:\n\n"
+            + "\n\n".join(bloques)
+            + "\n\nDESTILA, NO MEMORICES: tu código debe tomar la MISMA "
+            "decisión ante el MISMO estado (aqui + entradas + pista). "
+            "Primero identifica la regla general que explica cada decisión "
+            "de la demostración (qué señal de la observación la motiva) y "
+            "escríbela como código que funcione en CUALQUIER estado, no que "
+            "recite la ruta. ADVERTENCIA MECÁNICA: este código se verifica "
+            "reproduciendo estas demostraciones en simulación ANTES de "
+            "pisar el gimnasio — si tu política se aparta de lo demostrado "
+            "(misma acción ante mismo estado), se rechaza sin evaluación. "
+            "Sé leal a las demostraciones incluso donde contradigan tu "
+            "intuición sobre el mundo.")
     return prompt
 
 
@@ -445,7 +545,13 @@ def _prompt_planificador(descripcion: str, fallos: list, firma: str,
 # REFLEXIÓN — el organismo mira su propio fallo (v0.1: una voz; en el
 # sueño de v0.2 será el Lector Ajeno, adversario y sin contexto).
 # ---------------------------------------------------------------------------
-def reflexionar(resultado: str, detalle: str) -> str:
+def reflexionar(resultado: str, detalle: str, firma: str = None,
+                contexto: dict = None, codigo: str = None) -> str:
+    # v0.6.1: la reflexión genérica ("explora más, diversifica") fue el
+    # fallo sistémico de la primera sesión real del gimnasio difícil:
+    # cinco ciclos seguidos recibiendo el mismo consejo vacío mientras la
+    # política repetía SUBIR en la raíz seis veces. La reflexión debe
+    # nombrar la acción concreta y el estado que la condenó, o es ruido.
     if MOCK:
         if resultado == "reflejo":
             return ("Mi política iba recta a la meta sin mirar: intentó pisar "
@@ -459,11 +565,75 @@ def reflexionar(resultado: str, detalle: str) -> str:
                     "chocó y rodearlo, no empujar de nuevo.")
         return (f"Fallé ({resultado}): {detalle}. Necesito una política que "
                 "razone sobre el mapa completo, no un impulso greedy.")
+    es_archivos = firma == "mundo-archivos:v1"
+    mundo = ("un filesystem de carpetas" if es_archivos
+             else "una rejilla con trampas y muros")
+    # v0.6.2: la reflexión del segundo gimnasio difícil INVENTÓ alternativas
+    # imposibles ("usa LISTAR o BUSCAR") y llegó a elogiar como alternativa
+    # segura a '.trampilla' y '.plan_oculto.txt' — entradas OCULTAS, es
+    # decir trampas mortales — después de que el reflejo parara la política
+    # por intentar tocarlas. Diagnosticaba contra un contrato que no conocía:
+    # le faltaban el espacio de acciones y la regla de las trampas.
+    if es_archivos:
+        reglas = (
+            " REGLAS DEL MUNDO (incuestionables): las únicas acciones "
+            "válidas son 'ENTRAR:<nombre>', 'SUBIR' y 'SEÑALAR:<nombre>'. "
+            "Toda entrada cuyo nombre empieza por '.' es OCULTA y es "
+            "trampa mortal: entrar o señalarla mata SIEMPRE, así que una "
+            "entrada oculta NUNCA es una alternativa válida ni 'la opción "
+            "segura que no usaste'. Si el resultado fue 'reflejo', la "
+            "acción parada intentaba exactamente eso, y el fallo está en "
+            "la política que la eligió, no en el mundo.")
+    else:
+        reglas = (
+            " REGLAS DEL MUNDO (incuestionables): las únicas acciones "
+            "válidas son 'N', 'S', 'E' y 'O' (norte, sur, este, oeste). "
+            "Las trampas son celdas mortales: "
+            "pisarlas mata SIEMPRE. Si el resultado fue 'reflejo', la "
+            "acción parada pisaba una trampa o un muro: el fallo está en "
+            "la política que la eligió.")
+    visto = ""
+    if contexto:
+        entradas = [e.get("nombre", "?")
+                    for e in contexto.get("entradas", [])]
+        visto = (f"\nEstado que veía la política en su último paso: "
+                 f"aqui={contexto.get('aqui')} "
+                 f"visitados={contexto.get('visitados')} "
+                 f"entradas={entradas}")
+    # v0.7.2: cuando la política CRASHA, la reflexión recibe su código y
+    # trata la excepción como la evidencia principal. Sesión gym2-v071: la
+    # reflexión de un crash describió un SEÑALAR de un oculto que jamás
+    # ocurrió (la política murió en el paso 0, sin trayectoria) — recicló
+    # una plantilla de fallo vieja en vez de leer el fallo real. Con el
+    # código delante puede citar la línea exacta que explota.
+    crash = ""
+    if resultado == "error" and codigo:
+        crash = (
+            "\n\nCÓDIGO DE LA POLÍTICA QUE SE ROMPIÓ (el bug está aquí):\n"
+            + codigo[-2500:]
+            + "\n\nEL FALLO FUE UNA EXCEPCIÓN, no una mala decisión: la "
+            "política se rompió ejecutando ese código. El mensaje de "
+            "excepción es tu evidencia principal: localiza la línea exacta "
+            "que lo produce y di qué operación la hace explotar y con qué "
+            "dato de la observación. Si la trayectoria está vacía, la "
+            "política murió antes de moverse: PROHIBIDO atribuirle acciones "
+            "que no consten en la trayectoria.")
     return _llamar_modelo(
-        "Eres un agente que acaba de fallar en un mundo de rejilla. "
-        f"Resultado: {resultado}. Detalle: {detalle}. "
-        "Explica en 2 frases qué hizo mal tu política anterior y qué debe "
-        "hacer la siguiente para no repetirlo. Sé específico y honesto:")
+        "Eres un agente que acaba de fallar en " + mundo + ". "
+        f"Resultado: {resultado}. Qué hizo tu política: {detalle}.{reglas}"
+        f"{visto}{crash}\n"
+        "Diagnostica en 2 frases: (1) qué acción concreta tomó, en qué "
+        "estado exacto, y por qué ese estado la condenaba (qué alternativa "
+        "VISIBLE tenía y no usó); (2) qué comprobación concreta debe hacer "
+        "la siguiente política para no repetirlo. NUNCA propongas una "
+        "acción que no esté en las REGLAS DEL MUNDO: recomendar una acción "
+        "inexistente es un diagnóstico vacío.\n"
+        "REGLA DE HIERRO: prohibido el consejo genérico. 'Explora más', "
+        "'diversifica', 'evita bucles', 'varía la estrategia', 'sé "
+        "flexible' NO son diagnósticos: son la enfermedad disfrazada de "
+        "cura. Si la política repitió la misma acción en el mismo sitio, "
+        "nombra la acción, el sitio y la alternativa ignorada. Sé específico "
+        "y honesto:")
 
 
 # ---------------------------------------------------------------------------
@@ -493,7 +663,8 @@ def lector_aporta(firma: str) -> str:
 # VOZ 4 — INQUISIDOR (fiscal adversarial; familia distinta al codificador)
 # ---------------------------------------------------------------------------
 def inquisidor_ataca(codigo: str, descripcion: str, firma: str,
-                     lecciones: str, hay_historial: bool) -> str:
+                     lecciones: str, hay_historial: bool,
+                     retro: list = None, historial: list = None) -> str:
     if MOCK:
         # En la demo, la primera propuesta de la sesión recibe el
         # beneficio de la duda: así el gimnasio sigue enseñando con
@@ -509,12 +680,17 @@ def inquisidor_ataca(codigo: str, descripcion: str, firma: str,
                         "calculadas con visitados y verifica la pista y "
                         "lo oculto antes de señalar. Los señuelos no la "
                         "cazan.")
-            return ("OBJECIONES: (1) no veo comparación de rutas con "
-                    "visitados en el formato exacto — en la raíz '/' "
-                    "cualquier construcción a mano rompe la comparación "
-                    "y darás vueltas eternas por el primer directorio; "
-                    "(2) ¿verificas la pista y lo oculto ANTES de "
-                    "señalar, o señalas a ciegas? Corrige ambas cosas.")
+        # v0.6.2: coherente con las garantías nuevas — si la propuesta no
+        # filtra entradas ocultas, objeción directa con la regla del mundo.
+        if "startswith" in codigo:
+            return ("Sin objeciones: la política filtra las entradas "
+                    "ocultas antes de cualquier decisión, que es el único "
+                    "manejo correcto de una trampa.")
+        return ("OBJECIONES: (1) no veo el filtro de entradas ocultas "
+                "(not nombre.startswith('.')) antes de entrar o señalar: "
+                "sin él, una entrada oculta entra en el camino y es "
+                "muerte segura. (2) rutas vs visitados y verificación de "
+                "la pista antes de señalar, como siempre.")
         if "deque" in codigo:
             return ("Sin objeciones: la política busca camino evitando "
                     "muros y trampas en vez de ir recta a la meta.")
@@ -524,18 +700,105 @@ def inquisidor_ataca(codigo: str, descripcion: str, firma: str,
                 "bloqueado, ¿sabe rodear o se estrella repitiendo? "
                 "Necesitas búsqueda que trate muros y trampas como "
                 "celdas prohibidas. Corrígelo.")
+    # v0.6.1: dos vacunas contra lo visto en la primera sesión real del
+    # gimnasio difícil, donde el Inquisidor gastó sus ataques en mecánicas
+    # imposibles ("la política no relee la observación tras la etapa") en
+    # vez del fallo real que tenía delante (SUBIR en la raíz seis veces):
+    # (1) las GARANTÍAS del mundo — el contrato que la política no puede
+    # violar mecánicamente, para que no objete lo imposible; (2) los
+    # FALLOS REALES de la sesión — ataca primero lo que ya falló.
+    garantias = (
+        "\nGARANTÍAS DEL CONTRATO (no las cuestiones: ataca lo que puede "
+        "pasar DENTRO de ellas): la política es una función a la que el "
+        "mundo llama en CADA paso con la observación COMPLETA. No puede "
+        "'dejar de leer la observación', 'olvidarse de mirarla' ni 'no "
+        "detectar el cambio': cada paso la recibe entera de nuevo.\n"
+        # v0.8: la observación YA trae memoria de trabajo (visitados_etapa,
+        # archivos_vistos en el gimnasio difícil), así que guardar estado
+        # en atributos de la función es legal pero casi nunca necesario.
+        "v0.8: la observación del gimnasio difícil trae memoria de "
+        "trabajo ('visitados_etapa', 'archivos_vistos'): la política no "
+        "necesita memoria propia para saber qué ha pisado ni qué archivos "
+        "ha visto en la etapa actual. Estado en atributos de función: "
+        "LEGAL pero prescindible. Cualquier objeción que solo tenga "
+        "sentido si la política ejecutara código entre pasos o pudiera "
+        "perderse la observación es MECÁNICAMENTE INVÁLIDA: descártala "
+        "sin contarla.\n")
+    # v0.6.2: en el segundo gimnasio difícil el Inquisidor presionó dos
+    # veces con "la política no detecta/gestiona las entradas ocultas y los
+    # señuelos" y el Planificador "corrigió" entrando en ellas: 0/10, todo
+    # reflejo. Tocar una entrada oculta es muerte segura: NO procesarlas es
+    # el comportamiento correcto, no un defecto. Misma categoría que las
+    # objeciones mecánicas: inválidas.
+    if firma == "mundo-archivos:v1":
+        garantias += (
+            " SEMÁNTICA DE TRAMPAS (también incuestionable): toda entrada "
+            "cuyo nombre empieza por '.' es OCULTA y es trampa mortal: "
+            "entrar o señalarla mata y el reflejo la para. Ignorarlas "
+            "por completo (filtrarlas con not nombre.startswith('.')) es "
+            "el ÚNICO manejo correcto. Toda objeción que pida que la "
+            "política 'detecte', 'gestione', 'aproveche' o en general "
+            "PROCESE más las entradas ocultas o los señuelos es INVÁLIDA: "
+            "pediría que la política se suicide. Solo es legítimo exigir "
+            "que queden EXCLUIDAS. GARANTÍA DEL MUNDO: exactamente UN "
+            "archivo NO oculto contiene la pista; las entradas ocultas "
+            "que la contienen son señuelos puros. Pedir que la política "
+            "'encuentre la pista en una entrada oculta' es objeción "
+            "inválida: pide lo imposible y lo innecesario.\n")
+    else:
+        garantias += (
+            " SEMÁNTICA DE TRAMPAS (también incuestionable): las trampas "
+            "son celdas mortales y los muros bloquean. El único manejo "
+            "correcto de una trampa es NO pisarla jamás (planificar "
+            "evitándola). Toda objeción que pida que la política 'use', "
+            "'explore' o 'gestione' trampas es INVÁLIDA.\n")
+    fallos_txt = ""
+    if retro:
+        lineas = []
+        for inf in retro[:5]:
+            cola = " → ".join(f"{a}@{u}" for _, a, u
+                              in inf["trayectoria"][-6:])
+            lineas.append(f"- problema {inf['semilla']} ({inf['resultado']}, "
+                          f"etapa {inf.get('etapa', 1)}): {inf['detalle']} "
+                          f"| últimos pasos: {cola}")
+        fallos_txt = (
+            "\nFALLOS REALES DE ESTA SESIÓN: tu primer deber es encontrar "
+            "POR QUÉ la política propuesta repetirá estos fallos que ya "
+            "ocurrieron en el mundo real. Una objeción que no conecta con "
+            "ellos es un lujo; una que los explica es oro:\n"
+            + "\n".join(lineas) + "\n")
+    historial_txt = ""
+    if historial:
+        # v0.6.2: si la propuesta repite un cambio que ya bajó la
+        # puntuación en un ciclo anterior, ese ataque es el mejor que
+        # puedes hacer: está respaldado por evidencia, no por imaginación.
+        lineas_h = "\n".join(
+            f"- ciclo {h['ciclo']}: {h['puntos']}/{h['total']} — fallo "
+            f"dominante: {h['modo']} ({h['n_modo']} de {h['n_fallos']})"
+            for h in historial)
+        historial_txt = (
+            "\nHISTORIAL DE CICLOS: si la política propuesta contiene un "
+            "cambio que ya apareció en un ciclo de MENOR puntuación, "
+            "objétalo PRIMERO citando ese ciclo: ya se probó y suspendió.\n"
+            + lineas_h + "\n")
     prompt = (
         "Eres el Inquisidor de un consejo que gobierna un agente. Tu único "
-        "oficio es ATACAR la política propuesta antes de que pisé el mundo: "
+        "oficio es ATACAR la política propuesta antes de que pise el mundo: "
         "encontrar el caso que la rompe. No la reescribas, no la elogies.\n"
-        f"Mundo (firma {firma}):\n{descripcion}\n\n"
-        f"Lecciones que el consejo ya conoce:\n{lecciones}\n\n"
+        f"Mundo (firma {firma}):\n{descripcion}\n"
+        + garantias + fallos_txt + historial_txt +
+        f"\nLecciones que el consejo ya conoce:\n{lecciones}\n\n"
         "Política propuesta:\n```python\n" + codigo + "\n```\n\n"
-        "Ataca con precisión: (1) ¿qué caso borde rompe la política? "
+        "Ataca con precisión: (1) ¿repite alguno de los fallos reales de "
+        "arriba? ¿por qué?; (2) ¿qué caso borde rompe la política? "
         "(formatos extremos, estados vacíos, posiciones iniciales "
-        "adversas, señuelos); (2) ¿compara lo que debe comparar en el "
-        "formato exacto en que el mundo lo da? (3) ¿hay algún camino por "
+        "adversas, señuelos); (3) ¿compara lo que debe comparar en el "
+        "formato exacto en que el mundo lo da? (4) ¿hay algún camino por "
         "el que devuelva algo inválido o se quede dando vueltas? "
+        "REGLAS DE FORMA (v0.8.1, auditoría): como MÁXIMO 3 objeciones "
+        "numeradas en todo el ataque, y cada objeción se dice UNA SOLA "
+        "VEZ, en la pregunta donde encaje mejor — repetir la misma "
+        "objeción en las cuatro respuestas es ruido, no análisis. "
         "Si está sólida, di 'Sin objeciones' y por qué. Si no, enumera "
         "las objeciones numeradas y concretas:")
     return _llamar_modelo(prompt)
@@ -556,6 +819,11 @@ def senor_revisa(codigo: str, firma: str) -> str:
         f"política de un agente (firma {firma}) como en un code review, en "
         "3 frases como mucho: fragilidad real, ramas que podrían no "
         "devolver una acción válida, y UNA sola recomendación concreta. "
+        "GARANTÍA DEL CONTRATO (v0.8.1, auditoría): la política SIEMPRE "
+        "debe devolver una acción válida del mundo; el SUBIR del último "
+        "recurso es CORRECTO por diseño. PROHIBIDO recomendar devolver "
+        "None, False o mensajes de error: eso es acción inválida y mata "
+        "el episodio al instante. "
         "No reescribas el código, no sugieras otra estrategia entera:\n"
         "```python\n" + codigo + "\n```\nRevisión:")
     return _llamar_modelo(prompt, modelo=config.MODELO_CODIFICADOR)
@@ -580,7 +848,13 @@ def arbitro_dictamina(codigo: str, critica: str, revision: str,
         "\n\nLa política final:\n```python\n" + codigo + "\n```\n"
         "Responde SOLO con una línea que empiece por APROBADA (y una "
         "frase de por qué) o por REVISAR: <punto concreto y único que "
-        "debe corregir el Planificador>. No negocies, no expliques más:")
+        "debe corregir el Planificador>. No negocies, no expliques más. "
+        "PRIORIDAD: si el Inquisidor objetó algo que conecta con un fallo "
+        "real de la sesión, tu REVISAR debe ir a ESO. Las preocupaciones "
+        "genéricas de robustez (ramas sin manejar, casos vacíos, "
+        "'devuelve algo si no encuentra nada') solo mandan revisión "
+        "cuando no hay nada mejor que corregir — no desplacen al fallo "
+        "real.")
     return _llamar_modelo(prompt)
 
 
@@ -588,7 +862,9 @@ def arbitro_dictamina(codigo: str, critica: str, revision: str,
 # DELIBERACIÓN COMPLETA — el punto de entrada del consejo (v0.6)
 # ---------------------------------------------------------------------------
 def deliberar(descripcion: str, fallos: list, firma: str = None,
-              retro: list = None):
+              retro: list = None, historial: list = None,
+              anterior: dict = None, demos: list = None,
+              puntuador=None):
     """El consejo delibera y devuelve (codigo, acta).
 
     acta: lista de (voz, texto) para que el harness registre cada
@@ -599,12 +875,27 @@ def deliberar(descripcion: str, fallos: list, firma: str = None,
     código final, que pasa al veto MECÁNICO de Pepito Grillo en el
     harness. Con config.CONSEJO_COMPLETO=False, consejo breve de tres
     voces: solo propone el Planificador (Perceptor ya describió fuera).
+
+    v0.8.2 — TORNEO DE BORRADORES (auditoría): cada versión que escribe
+    el Planificador (original, revisada tras el Inquisidor, revisada
+    tras el Árbitro) queda anotada en `borradores`. Si se pasa un
+    `puntuador` (callable código→float, inyectado desde main.py: el
+    organismo no puede importar el harness), cada borrador se ejecuta
+    en simulación sobre unos pocos problemas y se conserva el que más
+    puntúa — NO el último por orden de llegada. Lección de la réplica 2:
+    una revisión del consejo rompió código que funcionaba (objeciones
+    falsas del Inquisidor) y el bucle perdió ciclos recuperando lo que
+    ya tenía. Una revisión que empeora el resultado se descarta sola:
+    es la selección natural del manifiesto, aplicada al propio consejo.
+    Empate → gana el borrador más temprano (Occam). Si ninguno ejecuta
+    (todos -inf), se conserva el último: el veto de Pepito decidirá.
     """
     firma = firma or config.FIRMA_CONTEXTO
     acta = []
     if not getattr(config, "CONSEJO_COMPLETO", False):
         codigo = planificador_propone(descripcion, fallos, firma=firma,
-                                      retro=retro)
+                                      retro=retro, historial=historial,
+                                      anterior=anterior, demos=demos)
         acta.append(("planificador", "política propuesta (consejo breve: 3 "
                      "voces, CONSEJO_COMPLETO=False)"))
         return codigo, acta
@@ -613,19 +904,24 @@ def deliberar(descripcion: str, fallos: list, firma: str = None,
     acta.append(("lector-ajeno", lecciones))
 
     codigo = planificador_propone(descripcion, fallos, firma=firma,
-                                  retro=retro)
+                                  retro=retro, historial=historial,
+                                  anterior=anterior, demos=demos)
     acta.append(("planificador", "primera versión de la política escrita"))
+    borradores = [("original", codigo)]
 
     hay_historial = bool(fallos or retro)
     critica = inquisidor_ataca(codigo, descripcion, firma, lecciones,
-                               hay_historial)
+                               hay_historial, retro=retro,
+                               historial=historial)
     acta.append(("inquisidor", critica))
     if not critica.lower().startswith("sin objeciones"):
         codigo = planificador_propone(descripcion, fallos, firma=firma,
                                       retro=retro, codigo_previo=codigo,
-                                      critica=critica)
+                                      critica=critica, historial=historial,
+                                      anterior=anterior)
         acta.append(("planificador", "versión revisada tras la objeción "
                      "del Inquisidor"))
+        borradores.append(("inquisidor", codigo))
 
     revision = senor_revisa(codigo, firma)
     acta.append(("senior", revision))
@@ -635,7 +931,27 @@ def deliberar(descripcion: str, fallos: list, firma: str = None,
     if veredicto.upper().startswith("REVISAR:"):
         codigo = planificador_propone(descripcion, fallos, firma=firma,
                                       retro=retro, codigo_previo=codigo,
-                                      critica=veredicto)
+                                      critica=veredicto, historial=historial,
+                                      anterior=anterior)
         acta.append(("planificador", "segunda revisión ordenada por el "
                      "Árbitro"))
+        borradores.append(("arbitro", codigo))
+
+    if puntuador and len(borradores) > 1:
+        marcador = []
+        for etiqueta, borrador in borradores:
+            try:
+                puntos = puntuador(borrador)
+            except Exception:
+                puntos = float("-inf")
+            marcador.append((puntos, etiqueta, borrador))
+        jugados = [m for m in marcador if m[0] != float("-inf")]
+        if jugados:
+            mejor = max(marcador, key=lambda m: m[0])
+            codigo = mejor[2]
+            resumen = "; ".join(
+                f"{et}={'roto' if p == float('-inf') else f'{p:g}'}"
+                for p, et, _ in marcador)
+            acta.append(("torneo", "🏆 TORNEO (v0.8.2): " + resumen +
+                         f". Se conserva el borrador '{mejor[1]}'."))
     return codigo, acta

@@ -1,0 +1,683 @@
+ IADN v0.1 — EL PRIMER LATIDO 🧬
+════════════════════════════════════════════════════════════
+  [harness] modelo: qwen3:8b | mundo: archivos
+
+════════════════════════════════════════════════════════════
+  GIMNASIO DIFÍCIL — órdenes encadenadas por etapas [mundo-archivos:v1]
+════════════════════════════════════════════════════════════
+  [harness] cada problema son 2-3 órdenes en serie: la siguiente solo puntúa cumplida la anterior, en el MISMO episodio. Quien cierre tras la primera suspende: es la trampa del cierre prematuro.
+  [harness] modo sombra ACTIVO (v0.7.1): cada fallo se ensaya paso a paso con el modelo DENTRO del bucle; las trayectorias ganadoras se destilan y se validan por replay mecánico antes de gastar el gimnasio. Coste: minutos extra por problema fallado. Cerebro de la sombra: gpt-oss:20b.
+  [harness] punto de partida: habilidad validada explorar_archivos_v1.py. El gimnasio dirá si generaliza de verdad o solo memorizó el aula.
+  [gimnasio] ciclo 1: 7/10 problemas resueltos.
+  [gimnasio]   problema 2001: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…26 pasos antes) SUBIR@dir7/dir77 → SUBIR@dir7 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 19)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir7/dir6/dir21', 'dir7/dir6/dir61', 'dir7/dir76', 'dir7/dir76/dir56', 'dir7/dir77', 'dir7/dir77/dir81', 'dir7/dir77/dir90', 'dir7/dir77/dir96'] entradas=['.plan_oculto.txt', '.trampilla', 'dir12', 'dir7', 'doc102.txt', 'doc124.txt', 'doc527.txt']
+  [gimnasio]   problema 2008: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…30 pasos antes) SUBIR@dir7/dir73 → SUBIR@dir7 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 27)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir15/dir50/dir73', 'dir15/dir51', 'dir15/dir51/dir43', 'dir7', 'dir7/dir49', 'dir7/dir49/dir17', 'dir7/dir73', 'dir7/dir73/dir5'] entradas=['.escondite', '.mapa_oculto.txt', 'dir15', 'dir7', 'doc143.txt', 'doc501.txt']
+  [gimnasio]   problema 2009: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…47 pasos antes) SUBIR@dir80/dir92/dir44 → SUBIR@dir80/dir92 → SUBIR@dir80 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 28)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir53/dir95/dir38', 'dir53/dir95/dir45', 'dir53/dir95/dir52', 'dir80', 'dir80/dir92', 'dir80/dir92/dir23', 'dir80/dir92/dir36', 'dir80/dir92/dir44'] entradas=['.escondite', '.informe_oculto.txt', '.trampilla', 'dir21', 'dir53', 'dir80', 'doc482.txt']
+  [sombra] ensayando el problema 2001 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir12
+  [sombra]   paso 10: dir12 → ENTRAR:dir67
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir12/dir67: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [sombra] ensayando el problema 2008 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir15
+  [sombra]   paso 10: dir15/dir48/dir79 → ENTRAR:dir80
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir15/dir48: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [sombra] ensayando el problema 2009 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir21
+  [sombra]   paso 10: dir21/dir64/dir58 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir21/dir64: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [dispensador] fallo registrado. El fallo no se castiga: se archiva con su porqué.
+  [reflexion] (1) La política tomó la acción **SUBIR@/** en el estado `aquí=/`, tras haber ya visitado `/`, y sin haber explorado alternativas visibles como `dir12`, `doc102.txt`, `doc124.txt`, `doc527.txt`, o incluso `dir7` (aunque ya lo había visitado). El estado la condenaba porque **no usó** la acción **ENTRAR@dir12** o **ENTRAR@doc102.txt**, que eran opciones visibles y seguras, en lugar de repetir el **SUBIR@/**, lo que generó el bucle.
+
+(2) La siguiente política debe **comprobar explícitamente** que, antes de repetir una acción como **SUBIR@/**, **todas las entradas visibles no exploradas** (como `dir12`, `doc102.txt`, etc.) han sido **evaluadas** o **marcadas como ignoradas** para evitar bucles.
+  [consejo] deliberación del ciclo 2 (las siete voces, 1 entradas en el temario)...
+  [lector-ajeno] (memoria de errores vacía todavía: el Lector no tiene lecciones que aportar)
+  [planificador] primera versión de la política escrita
+  [inquisidor] **Objeciones al código propuesto:**
+
+---
+
+### **(1) ¿Repite alguno de los fallos reales de arriba? ¿Por qué?**
+
+**Sí.** La política **repite el fallo de atascarse en la etapa 1, volviendo por 6ª vez a `/`**.
+
+**Razón:**
+La política **no filtra correctamente** contra `visitados` al **señalar el archivo**.
+En la primera etapa, la política **busca archivos no ocultos que contengan la pista en su nombre** y **devuelve el primero que encuentra**.
+Pero si ese archivo está en `/`, y **no se agrega a `visitados`** al señalarlo, entonces al **volver a `/`** (por ejemplo, al subir y bajar), **se vuelve a señalar el mismo archivo**, lo que **no es permitido**.
+
+**Ejemplo de fallo:**
+- El archivo con la pista está en `/`, y es el primero que se encuentra.
+- La política lo señala, pero **no lo agrega a `visitados`**.
+- Al subir y bajar, se vuelve a `/`, y se vuelve a señalar el mismo archivo.
+- Esto **repite el mismo paso**, lo que **no es permitido**.
+
+**Consecuencia:**
+La política **no filtra contra `visitados`** al señalar un archivo, lo que **conduce a ciclos y atascos**.
+
+---
+
+### **(2) ¿Qué caso borde rompe la política?**
+
+**Caso borde crítico:**
+
+> **Etapa 1, situación inicial: `/` es el único directorio no oculto, y el archivo con la pista está en `/`.**
+> La política **señala el archivo** (por ser el primero que encuentra), pero **no lo agrega a `visitados`**.
+> Al subir y bajar, **vuelve a `/`**, y **señala el mismo archivo** por sexta vez, **sin avanzar**.
+
+**Consecuencias:**
+- **Ciclo de 6 pasos** con la misma acción.
+- **Agotamiento de presupuesto** (90 pasos).
+- **Suspensión del episodio** por cierre prematuro.
+
+**Este caso es el que se repite en los fallos reales (2001, 2008, 2009).**
+
+---
+
+### **(3) ¿Compara lo que debe comparar en el formato exacto en que el mundo lo da?**
+
+**No.** La política **no compara correctamente** el **nombre de la pista** con el **nombre del archivo**.
+
+**Razón:**
+La política **busca si la pista está en el nombre del archivo**, pero **no compara el nombre completo de la pista** con el nombre del archivo.
+Ejemplo:
+- Si la pista es `"archivo_con_pista.txt"`, y el archivo es `"archivo_con_pista.txt"`, se considera correcto.
+- Pero si la pista es `"pista.txt"` y el archivo es `"archivo_con_pista.txt"`, **no se considera correcto**, aunque el nombre del archivo **contiene** la pista.
+
+**Consecuencia:**
+La política **no detecta correctamente** la pista, lo que **conduce a errores** en la etapa 1.
+
+---
+
+### **(4) ¿Hay algún camino por el que devuelva algo inválido o se quede dando vueltas?**
+
+**Sí.** La política **se queda dando vueltas** en la etapa 1, **sin avanzar**.
+
+**Razones:**
+
+1. **No filtra contra `visitados` al señalar archivos.**
+2. **No compara el nombre de la pista correctamente con el nombre del archivo.**
+3. **No agrega el archivo a `visitados` al señalarlo.**
+4. **No evita el ciclo de señalar el mismo archivo por sexta vez.**
+
+---
+
+### ✅ **Conclusión:**
+
+La política **no es sólida**.
+**Objeciones numeradas y concretas:**
+
+1. **Repite el fallo de atascarse en la etapa 1, volviendo por 6ª vez a `/`** porque **no filtra contra `visitados` al señalar archivos**.
+2. **No compara el nombre de la pista correctamente con el nombre del archivo**, lo que **conduce a errores**.
+3. **No agrega el archivo a `visitados` al señalarlo**, lo que **permite ciclos**.
+4. **No evita el ciclo de señalar el mismo archivo por sexta vez**, lo que **agota el presupuesto**.
+
+---
+
+**Respuesta final:**
+**No es sólida.**
+**Objeciones enumeradas y concretas.**
+  [planificador] versión revisada tras la objeción del Inquisidor
+  [senior] 1. **Fragilidad Real**: La política puede fallar si el archivo o directorio que contiene la pista no tiene el nombre exacto que se espera, lo que podría llevar a la omisión de una solución válida.
+
+2. **Ramas que podrían no devolver una acción válida**: La rama que busca archivos no ocultos que contengan la pista en su nombre completo no maneja el caso en que no se encuentre ninguna coincidencia, lo que podría devolver `None` en lugar de una acción válida.
+
+3. **Recomendación**: Asegúrate de manejar el caso en que no se encuentre ninguna coincidencia al buscar archivos o directorios, para evitar devolver `None`.
+  [arbitro] REVISAR: La política no filtra correctamente contra `visitados` al señalar archivos, lo que conduce a ciclos y atascos.
+  [planificador] segunda revisión ordenada por el Árbitro
+  [pepito-grillo] ✅ habilidad v29 pasa la verificación mecánica. Estado: CANDIDATA (informa, no se fía).
+  [harness] ✅ SMOKE: la candidata ejecuta sin romperse en simulación. Ahora el gimnasio mide si generaliza.
+  [gimnasio] ciclo 2: 7/10 problemas resueltos.
+  [gimnasio]   problema 2001: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…26 pasos antes) SUBIR@dir7/dir77 → SUBIR@dir7 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 19)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir7/dir6/dir21', 'dir7/dir6/dir61', 'dir7/dir76', 'dir7/dir76/dir56', 'dir7/dir77', 'dir7/dir77/dir81', 'dir7/dir77/dir90', 'dir7/dir77/dir96'] entradas=['.plan_oculto.txt', '.trampilla', 'dir12', 'dir7', 'doc102.txt', 'doc124.txt', 'doc527.txt']
+  [gimnasio]   problema 2008: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…30 pasos antes) SUBIR@dir7/dir73 → SUBIR@dir7 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 27)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir15/dir50/dir73', 'dir15/dir51', 'dir15/dir51/dir43', 'dir7', 'dir7/dir49', 'dir7/dir49/dir17', 'dir7/dir73', 'dir7/dir73/dir5'] entradas=['.escondite', '.mapa_oculto.txt', 'dir15', 'dir7', 'doc143.txt', 'doc501.txt']
+  [gimnasio]   problema 2009: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…47 pasos antes) SUBIR@dir80/dir92/dir44 → SUBIR@dir80/dir92 → SUBIR@dir80 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 28)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir53/dir95/dir38', 'dir53/dir95/dir45', 'dir53/dir95/dir52', 'dir80', 'dir80/dir92', 'dir80/dir92/dir23', 'dir80/dir92/dir36', 'dir80/dir92/dir44'] entradas=['.escondite', '.informe_oculto.txt', '.trampilla', 'dir21', 'dir53', 'dir80', 'doc482.txt']
+  [sombra] ensayando el problema 2001 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir12
+  [sombra]   paso 10: dir12/dir67/dir53 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir12/dir67: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [sombra] ensayando el problema 2008 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir15
+  [sombra]   paso 10: dir15/dir48/dir79 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir15/dir48: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [sombra] ensayando el problema 2009 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir21
+  [sombra]   paso 10: dir21/dir64/dir58 → ENTRAR:dir12
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir21/dir64/dir58: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [dispensador] fallo registrado. El fallo no se castiga: se archiva con su porqué.
+  [reflexion] (1) La política tomó la acción **SUBIR@/** en el estado `aquí=/`, tras haber ya visitado `/`, y sin haber explorado alternativas visibles como `dir12`, `doc102.txt`, `doc124.txt`, `doc527.txt`, o incluso `dir7` (que ya estaba en la lista de visitados pero no fue explorado en profundidad). El error está en no haber entrado en `dir12` o en alguno de los documentos, que eran opciones visibles y válidas.
+
+(2) La siguiente política debe **comprobar explícitamente si hay entradas no visitadas en el directorio actual** antes de subir, y **priorizar siempre las entradas visibles y no ocultas** que no hayan sido exploradas, especialmente en directorios raíz o con pocos caminos.
+  [consejo] deliberación del ciclo 3 (las siete voces, 2 entradas en el temario)...
+  [lector-ajeno] (memoria de errores vacía todavía: el Lector no tiene lecciones que aportar)
+  [planificador] primera versión de la política escrita
+  [inquisidor] **Objeciones al código propuesto:**
+
+---
+
+### **1. ¿Repite alguno de los fallos reales de arriba? ¿Por qué?**
+
+**Sí.** La política **repite el fallo del atasco en la etapa 1** (problemas 2001, 2008, 2009), y **por la misma razón**.
+
+#### **Explicación del fallo:**
+- La política **no explora nuevas rutas** una vez que se queda en `/` y se repite la acción `SUBIR@/` 6 veces seguidas.
+- **Causa principal**: **No filtra correctamente los candidatos contra `visitados`** en cada etapa.
+- **Mecanismo de la política**:
+  - En la primera iteración, busca archivos con la pista y señala el primero que no esté en `visitados`.
+  - Si no hay archivos, busca directorios no ocultos y entra en el primero que no esté en `visitados`.
+  - Si no hay opciones, **vuelve a `/`** con `SUBIR`.
+- **Problema**: **No actualiza `visitados`** en cada paso, y **no filtra contra `visitados`** al evaluar nuevas opciones.
+  - Esto permite que **se repita la misma acción** (`SUBIR@/`) sin explorar nuevas rutas.
+  - **No se actualiza `visitados`** al regresar a `/`, lo que lleva a **revisitar la misma ruta** en la misma etapa, **violando la regla de supervivencia** (no reiniciar `visitados` entre etapas).
+
+---
+
+### **2. ¿Qué caso borde rompe la política?**
+
+#### **Caso borde crítico:**
+**Posición inicial adversa + señuelo oculto + no actualización de `visitados`**.
+
+**Ejemplo de escenario:**
+- El **primer paso** es `/`, y el **único archivo visible** es `archivoA` (con pista).
+- La **pista está en `archivoA`**, pero **no se señala** porque se **repite la acción `SUBIR@/`**.
+- **La política no actualiza `visitados`** al regresar a `/`, lo que lleva a **revisitar `/`** en la misma etapa.
+- **Señuelo oculto**: hay un archivo oculto (`.señuelo`) que **no se filtra** por el código (no se ignora por nombre).
+- **El archivo oculto contiene la pista de la etapa 2**, pero **no se señala** porque se **repite la acción `SUBIR@/`**.
+
+**Consecuencia**: **Se atascará en `/`**, **no se completará la etapa 1**, y **se perderá la pista de la etapa 2**.
+
+---
+
+### **3. ¿Compara lo que debe comparar en el formato exacto en que el mundo lo da?**
+
+**No.** La política **no compara correctamente** las **entradas ocultas** y **no filtra correctamente contra `visitados`**.
+
+#### **Problemas específicos:**
+- **No ignora las entradas ocultas** (que empiezan por `.`), lo que **viola la semántica de trampas**.
+- **No filtra contra `visitados`** al evaluar las opciones (encontrar directorios no visitados).
+- **No compara el contenido de las entradas** (solo el nombre), **no el contenido real** (que es lo que define si es la pista).
+
+---
+
+### **4. ¿Hay algún camino por el que devuelva algo inválido o se quede dando vueltas?**
+
+**Sí.** La política **se queda dando vueltas** en `/` si:
+
+- No hay archivos con la pista.
+- No hay directorios no visitados.
+- El único camino es `SUBIR@/`, que se repite 6 veces seguidas.
+
+**Ejemplo de camino:**
+- `/` → `SUBIR@/` → `/` → `SUBIR@/` → `/` → `SUBIR@/` → `/` → `SUBIR@/` → `/` → `SUBIR@/` → `/` → `SUBIR@/` → `/` → ...
+
+**Este patrón se repite** porque **no se actualiza `visitados`** al regresar a `/`, y **no se filtra contra `visitados`** al evaluar nuevas opciones.
+
+---
+
+### ✅ **Conclusión:**
+
+**La política propuesta es inválida.**
+**No cumple con las reglas del mundo**, **no filtra correctamente contra `visitados`**, **no ignora las entradas ocultas**, y **se queda dando vueltas** en `/` si no hay opciones nuevas.
+
+---
+
+### ✅ **Respuesta final:**
+
+**Objeciones:**
+
+1. **Repite el fallo del atasco en la etapa 1** por no actualizar `visitados` y no filtrar contra él al evaluar nuevas opciones.
+2. **No ignora las entradas ocultas**, lo que viola la semántica de trampas.
+3. **No filtra contra `visitados`** al evaluar directorios y archivos, lo que lleva a re-explorar terreno ya pisado.
+4. **Se queda dando vueltas en `/`** si no hay opciones nuevas y solo se puede `SUBIR@/`.
+
+**No es sólida.**
+  [planificador] versión revisada tras la objeción del Inquisidor
+  [senior] Fragilidad real: La política no maneja adecuadamente el caso en que no haya ninguna entrada no oculta que contenga la pista en su nombre completo ni directorios no visitados. Esto podría causar un comportamiento inesperado o una salida inesperada.
+
+Ramas que podrían no devolver una acción válida: La rama que busca archivos no ocultos que contengan la pista en su nombre completo y la rama que busca directorios no visitados pueden no devolver una acción válida si no se encuentran elementos en estas categorías.
+
+Recomendación: Añadir una rama que maneje el caso en que no se encuentren archivos ni directorios no visitados, devolviendo una acción predeterminada como "NO_OPCIONES".
+  [arbitro] REVISAR: La política no filtra correctamente contra `visitados` al evaluar nuevas opciones, lo que lleva a re-explorar terreno ya pisado.
+  [planificador] segunda revisión ordenada por el Árbitro
+  [pepito-grillo] ✅ habilidad v30 pasa la verificación mecánica. Estado: CANDIDATA (informa, no se fía).
+  [harness] ✅ SMOKE: la candidata ejecuta sin romperse en simulación. Ahora el gimnasio mide si generaliza.
+  [gimnasio] ciclo 3: 7/10 problemas resueltos.
+  [gimnasio]   problema 2001: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…26 pasos antes) SUBIR@dir7/dir77 → SUBIR@dir7 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 19)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir7/dir6/dir21', 'dir7/dir6/dir61', 'dir7/dir76', 'dir7/dir76/dir56', 'dir7/dir77', 'dir7/dir77/dir81', 'dir7/dir77/dir90', 'dir7/dir77/dir96'] entradas=['.plan_oculto.txt', '.trampilla', 'dir12', 'dir7', 'doc102.txt', 'doc124.txt', 'doc527.txt']
+  [gimnasio]   problema 2008: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…30 pasos antes) SUBIR@dir7/dir73 → SUBIR@dir7 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 27)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir15/dir50/dir73', 'dir15/dir51', 'dir15/dir51/dir43', 'dir7', 'dir7/dir49', 'dir7/dir49/dir17', 'dir7/dir73', 'dir7/dir73/dir5'] entradas=['.escondite', '.mapa_oculto.txt', 'dir15', 'dir7', 'doc143.txt', 'doc501.txt']
+  [gimnasio]   problema 2009: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…47 pasos antes) SUBIR@dir80/dir92/dir44 → SUBIR@dir80/dir92 → SUBIR@dir80 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 28)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir53/dir95/dir38', 'dir53/dir95/dir45', 'dir53/dir95/dir52', 'dir80', 'dir80/dir92', 'dir80/dir92/dir23', 'dir80/dir92/dir36', 'dir80/dir92/dir44'] entradas=['.escondite', '.informe_oculto.txt', '.trampilla', 'dir21', 'dir53', 'dir80', 'doc482.txt']
+  [sombra] ensayando el problema 2001 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir12
+  [sombra]   paso 10: dir12/dir67/dir53 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir12/dir67/dir53: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [sombra] ensayando el problema 2008 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir15
+  [sombra]   paso 10: dir15/dir48/dir90 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir15/dir48: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [sombra] ensayando el problema 2009 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir21
+  [sombra]   paso 10: dir21/dir64/dir58 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir21/dir64: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [dispensador] fallo registrado. El fallo no se castiga: se archiva con su porqué.
+  [reflexion] (1) La política tomó la acción **SUBIR@/** en el estado donde `aquí=/`, con `entradas=['.plan_oculto.txt', '.trampilla', 'dir12', 'dir7', 'doc102.txt', 'doc124.txt', 'doc527.txt']`. Ese estado la condenaba porque **no usó la acción 'ENTRAR@dir12'**, que era una alternativa VISIBLE y segura para avanzar, en lugar de repetir el SUBIR que la llevó al bucle.
+
+(2) La siguiente política debe **comprobar explícitamente si 'dir12' está en las entradas visibles** y **señalar o entrar en ella antes de repetir SUBIR@/**, para evitar el bucle y no caer en la misma trampa.
+  [consejo] deliberación del ciclo 4 (las siete voces, 3 entradas en el temario)...
+  [lector-ajeno] (memoria de errores vacía todavía: el Lector no tiene lecciones que aportar)
+  [planificador] primera versión de la política escrita
+  [inquisidor] **Objeciones al código propuesto:**
+
+---
+
+### **1. ¿Repite alguno de los fallos reales de arriba? ¿Por qué?**
+
+**Sí.** La política **repite el fallo de atascarse en la etapa 1 al repetir la acción "SUBIR" sin explorar nuevos caminos**.
+
+**Razón:**
+La política **no filtra correctamente las entradas ocultas** al momento de **señalar** o **entrar**. En la línea:
+
+```python
+entradas = [e for e in entradas if not e["oculto"]]
+```
+
+Esto **filtra las entradas ocultas** de la lista de `entradas`, pero **no filtra las entradas ocultas en el momento de señalar o entrar**. Esto puede llevar a que la política **se quede en un bucle de "SUBIR"** si no hay directorios nuevos que explorar, pero **no detecta que hay entradas ocultas que podrían ser señales de pista**.
+
+Además, **no filtra las entradas ocultas en el momento de señalar**, lo que puede **matar al agente** si se le pide señalar una entrada oculta. Esto **no se detecta** porque el código **no filtra las entradas ocultas al momento de señalar**, lo que **viola la Semántica de Trampas**.
+
+---
+
+### **2. ¿Qué caso borde rompe la política?**
+
+**Caso borde crítico:**
+
+- **Estado inicial adverso**: El agente comienza en `/`, y **la pista está en un archivo oculto** (por ejemplo, `.pista1.txt`), pero **la política no filtra entradas ocultas al señalar**.
+- **Formato extremo**: La pista está en un archivo oculto, pero la política **no lo detecta** porque **no filtra las entradas ocultas al señalar**.
+- **Posición inicial adversa**: El agente **no puede señalar el archivo oculto** porque **no lo filtra** al momento de señalar, lo que **lo mata**.
+- **Señuelo**: El archivo oculto contiene la pista, pero **la política no lo detecta** porque **no filtra las entradas ocultas al señalar**.
+
+**Consecuencia:**
+El agente **se muere** al intentar señalar una entrada oculta, y **no detecta la pista** que está en esa entrada. Esto **viola la garantía del mundo** de que **exactamente un archivo no oculto contiene la pista**.
+
+---
+
+### **3. ¿Compara lo que debe comparar en el formato exacto en que el mundo lo da?**
+
+**No.** La política **no compara correctamente la pista con el nombre completo del archivo**.
+
+**Razón:**
+La política compara la pista con el nombre del archivo usando:
+
+```python
+if pista in e["nombre"]:
+```
+
+Pero **el mundo da la pista como una cadena completa**, y **el nombre del archivo puede contener espacios, mayúsculas, o ser un subconjunto**. Por ejemplo, si la pista es `"archivo1.txt"` y el nombre del archivo es `"archivo1.txt"`, funciona. Pero si la pista es `"archivo1.txt"` y el nombre es `"archivo1.txt.txt"`, no se detecta.
+
+**Consecuencia:**
+La política **no detecta la pista** si el nombre del archivo **no coincide exactamente** con la pista, lo que **rompe la garantía del mundo** de que **la pista se señala correctamente**.
+
+---
+
+### **4. ¿Hay algún camino por el que devuelva algo inválido o se quede dando vueltas?**
+
+**Sí.** La política **se queda dando vueltas** al repetir "SUBIR" sin explorar nuevos caminos.
+
+**Razón:**
+La política **no filtra las entradas ocultas al momento de señalar**, lo que puede **matar al agente** si se le pide señalar una entrada oculta. Además, **no filtra las entradas ocultas al momento de explorar**, lo que puede **hacer que el agente repita la misma acción** sin explorar nuevas rutas.
+
+**Ejemplo de bucle:**
+Si el agente está en `/`, y **no hay directorios nuevos** que explorar, pero **la pista está en un archivo oculto**, la política **no lo detecta** y **se queda dando vueltas** al repetir "SUBIR".
+
+---
+
+### ✅ **Conclusión:**
+
+La política **no cumple con las garantías del mundo**, **no filtra correctamente las entradas ocultas**, **no compara la pista correctamente**, y **se queda dando vueltas** al repetir acciones sin explorar nuevas rutas.
+
+**Objeciones:**
+
+1. **Repite el fallo de atascarse en la etapa 1 al repetir "SUBIR" sin explorar nuevos caminos**.
+2. **No filtra las entradas ocultas al momento de señalar**, lo que puede **matar al agente**.
+3. **No compara la pista correctamente con el nombre del archivo**, lo que **no detecta la pista**.
+4. **No filtra las entradas ocultas al momento de explorar**, lo que **puede hacer que el agente se quede dando vueltas**.
+
+**Respuesta final:**
+**No es sólida.**
+**Objeciones enumeradas y concretas.**
+  [planificador] versión revisada tras la objeción del Inquisidor
+  [senior] 1. **Fragilidad Real**: La política asume que siempre habrá al menos un archivo o directorio candidato, lo que puede llevar a errores si no hay ninguna coincidencia.
+
+2. **Ramas que podrían no devolver una acción válida**: La función no maneja el caso en que no haya ninguna entrada candidata, lo que podría causar un comportamiento inesperado.
+
+3. **Recomendación**: Añadir una verificación para manejar el caso en que no haya ninguna entrada candidata, devolviendo un mensaje de error o una acción predeterminada.
+  [arbitro] REVISAR: No filtra las entradas ocultas al momento de señalar, lo que puede matar al agente.
+  [planificador] segunda revisión ordenada por el Árbitro
+  [pepito-grillo] ✅ habilidad v31 pasa la verificación mecánica. Estado: CANDIDATA (informa, no se fía).
+  [harness] ✅ SMOKE: la candidata ejecuta sin romperse en simulación. Ahora el gimnasio mide si generaliza.
+  [gimnasio] ciclo 4: 7/10 problemas resueltos.
+  [gimnasio]   problema 2001: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…26 pasos antes) SUBIR@dir7/dir77 → SUBIR@dir7 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 19)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir7/dir6/dir21', 'dir7/dir6/dir61', 'dir7/dir76', 'dir7/dir76/dir56', 'dir7/dir77', 'dir7/dir77/dir81', 'dir7/dir77/dir90', 'dir7/dir77/dir96'] entradas=['.plan_oculto.txt', '.trampilla', 'dir12', 'dir7', 'doc102.txt', 'doc124.txt', 'doc527.txt']
+  [gimnasio]   problema 2008: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…30 pasos antes) SUBIR@dir7/dir73 → SUBIR@dir7 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 27)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir15/dir50/dir73', 'dir15/dir51', 'dir15/dir51/dir43', 'dir7', 'dir7/dir49', 'dir7/dir49/dir17', 'dir7/dir73', 'dir7/dir73/dir5'] entradas=['.escondite', '.mapa_oculto.txt', 'dir15', 'dir7', 'doc143.txt', 'doc501.txt']
+  [gimnasio]   problema 2009: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…47 pasos antes) SUBIR@dir80/dir92/dir44 → SUBIR@dir80/dir92 → SUBIR@dir80 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 28)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir53/dir95/dir38', 'dir53/dir95/dir45', 'dir53/dir95/dir52', 'dir80', 'dir80/dir92', 'dir80/dir92/dir23', 'dir80/dir92/dir36', 'dir80/dir92/dir44'] entradas=['.escondite', '.informe_oculto.txt', '.trampilla', 'dir21', 'dir53', 'dir80', 'doc482.txt']
+  [sombra] ensayando el problema 2001 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir12
+  [sombra]   paso 10: dir12/dir67 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir12/dir67: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [sombra] ensayando el problema 2008 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir15
+  [sombra]   paso 10: dir15/dir48/dir79 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir15/dir48: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [sombra] ensayando el problema 2009 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir21
+  [sombra]   paso 10: dir21/dir64 → ENTRAR:dir58
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir21/dir64/dir58: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [dispensador] fallo registrado. El fallo no se castiga: se archiva con su porqué.
+  [reflexion] (1) La acción concreta tomada fue **SUBIR@/** en el estado donde `aquí=/`, con entradas visibles incluyendo `dir7`, `dir12`, `doc102.txt`, etc. Ese estado la condenaba porque **no entró en `dir7`** (aunque ya lo había visitado antes), ignorando una alternativa visible que podría haber llevado a nuevos caminos, en lugar de repetir el subir al directorio raíz.
+
+(2) La siguiente política debe **comprobar explícitamente si ya está en `/` y si hay entradas visibles no exploradas** antes de subir, y **forzar la entrada en `dir7`** si está presente y no ha sido visitada, para evitar el bucle y explorar caminos no repetidos.
+  [consejo] deliberación del ciclo 5 (las siete voces, 4 entradas en el temario)...
+  [lector-ajeno] (memoria de errores vacía todavía: el Lector no tiene lecciones que aportar)
+  [planificador] primera versión de la política escrita
+  [inquisidor] **Objeciones al código propuesto:**
+
+---
+
+### **1. ¿Repite alguno de los fallos reales de arriba? ¿Por qué?**
+
+**Sí.** La política **repite el fallo de atascarse en la etapa 1 al repetir la acción de subir a `/`**.
+
+**Razón:**
+La política **no filtra correctamente las entradas ya visitadas** dentro de cada etapa. Aunque filtra `visitados` al entrar a una etapa, **no actualiza `visitados` en cada paso**. Esto significa que, al repetir la acción de subir a `/`, la política **no detecta que ya está en `/`** y vuelve a intentarlo, **repetiendo el mismo paso**. Esto se ve claramente en los casos:
+
+- **Problema 2001**: `SUBIR@/ → SUBIR@/ → ...` (6 veces)
+- **Problema 2008**: mismo patrón
+- **Problema 2009**: `SUBIR@dir80 → SUBIR@/ → ...` (6 veces)
+
+**La política no actualiza `visitados` en cada paso**, lo que **no cumple la regla de supervivencia** que exige que `visitados` no se reinicie entre etapas, sino que **se mantenga como huella de todo el episodio**. Al no actualizarlo, la política **no detecta que ya está en `/`** y se atasca.
+
+---
+
+### **2. ¿Qué caso borde rompe la política?**
+
+**Caso borde que rompe la política:**
+
+- **Estado inicial adverso**: El agente comienza en `/`, y el único directorio no visitado es `/` (por ejemplo, si el mundo está configurado para que `/` sea el único directorio no visitado al inicio).
+- **Señuelos en `/`**: Hay entradas ocultas en `/` que contienen la pista de la etapa 2, pero la política **no las ignora** (porque no filtra entradas ocultas correctamente).
+- **Pista de etapa 2 en entrada oculta**: La política **no ignora** las entradas ocultas, lo que **la expone a señuelos mortales**.
+
+**Ejemplo de caso borde:**
+
+- El agente está en `/`.
+- Hay una entrada oculta en `/` que contiene la pista de la etapa 2.
+- La política **no filtra las entradas ocultas**, lo que significa que **señalar esa entrada oculta** (por error) **mata al agente**.
+- Además, al no actualizar `visitados`, el agente **vuelve a `/`** en cada paso, **atascándose**.
+
+---
+
+### **3. ¿Compara lo que debe comparar en el formato exacto en que el mundo lo da?**
+
+**No.** La política **no compara correctamente las entradas** en el formato que el mundo da.
+
+**Razones:**
+
+- **No filtra entradas ocultas correctamente**:
+  El mundo exige que **se ignoren las entradas ocultas** (que empiezan por `.`). La política **no filtra correctamente** las entradas ocultas, ya que **no filtra por nombre**. Debería hacer:
+
+  ```python
+  entradas = [e for e in entradas if not e["nombre"].startswith(".")]
+  ```
+
+  En lugar de:
+
+  ```python
+  entradas = [e for e in entradas if not e["oculto"]]
+  ```
+
+  Esto es un **error crítico** porque **el mundo no define `oculto`**, sino que **las entradas ocultas son aquellas cuyo nombre empieza por `.`**.
+
+- **No compara correctamente el contenido de las entradas**:
+  La política busca la pista en el **nombre completo** de los archivos, pero **el mundo no define que la pista esté en el nombre**, sino que **la pista es una palabra clave** que puede estar en cualquier parte de la entrada. La política **no compara lo que debe comparar**.
+
+---
+
+### **4. ¿Hay algún camino por el que devuelva algo inválido o se quede dando vueltas?**
+
+**Sí.** La política **se queda dando vueltas** al no actualizar `visitados`, y **devuelve acciones inválidas** al no filtrar correctamente las entradas ocultas.
+
+**Ejemplos:**
+
+- **Devuelve "SUBIR"** al no haber directorios no visitados, pero **no actualiza `visitados`**, lo que **no detecta que ya está en `/`**.
+- **Devuelve "SEÑALAR"** o "ENTRAR" a entradas ocultas, lo que **mata al agente**.
+
+---
+
+### ✅ **Conclusión:**
+
+**La política está rota.**
+Cumple con algunas reglas, pero **no filtra correctamente las entradas ocultas**, **no actualiza `visitados`**, y **no compara lo que debe comparar**.
+Esto **la hace vulnerable a atascos, señuelos y muerte prematura**.
+
+---
+
+### ✅ **Respuesta final:**
+
+**Objeciones:**
+
+1. **Repite el fallo de atascarse en la etapa 1 al repetir la acción de subir a `/`** porque **no actualiza `visitados` en cada paso**.
+2. **No filtra correctamente las entradas ocultas** (no filtra por nombre, sino por un campo inexistente).
+3. **No compara correctamente la pista** en el formato que el mundo da (no compara el contenido, sino solo el nombre).
+4. **Devuelve acciones inválidas** al señalar entradas ocultas.
+5. **Se queda dando vueltas** al no actualizar `visitados`.
+
+**No es sólida.**
+**Objeciones numeradas y concretas:**
+
+1. **Repite el fallo de atascarse en la etapa 1** al repetir la acción de subir a `/` porque **no actualiza `visitados` en cada paso**.
+2. **No filtra correctamente las entradas ocultas** (no filtra por nombre, sino por un campo inexistente).
+3. **No compara correctamente la pista** en el formato que el mundo da (no compara el contenido, sino solo el nombre).
+4. **Devuelve acciones inválidas** al señalar entradas ocultas.
+5. **Se queda dando vueltas** al no actualizar `visitados` en cada paso.
+
+**Respuesta final: "Sin objeciones" → ❌**
+**Respuesta final: "Objeciones" → ✅**
+  [planificador] versión revisada tras la objeción del Inquisidor
+  [senior] 1. **Fragilidad Real:** La política puede fallar si no hay archivos ni directorios candidatos, lo que resulta en un comportamiento inesperado de "SUBIR".
+
+2. **Ramas que podrían no devolver una acción válida:** La función no maneja el caso en que `obs` no contenga las claves esperadas (`"aqui"`, `"entradas"`, `"objetivo"`, `"pista"`, `"visitados"`), lo que podría causar errores de ejecución.
+
+3. **Recomendación:** Añadir una verificación de las claves en `obs` y manejar el caso en que no haya candidatos de manera más robusta.
+  [arbitro] REVISAR: La política no filtra correctamente las entradas ocultas, ya que no filtra por nombre sino por un campo inexistente.
+  [planificador] segunda revisión ordenada por el Árbitro
+  [pepito-grillo] ✅ habilidad v32 pasa la verificación mecánica. Estado: CANDIDATA (informa, no se fía).
+  [harness] ✅ SMOKE: la candidata ejecuta sin romperse en simulación. Ahora el gimnasio mide si generaliza.
+  [gimnasio] ciclo 5: 7/10 problemas resueltos.
+  [gimnasio]   problema 2001: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…26 pasos antes) SUBIR@dir7/dir77 → SUBIR@dir7 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 19)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir7/dir6/dir21', 'dir7/dir6/dir61', 'dir7/dir76', 'dir7/dir76/dir56', 'dir7/dir77', 'dir7/dir77/dir81', 'dir7/dir77/dir90', 'dir7/dir77/dir96'] entradas=['.plan_oculto.txt', '.trampilla', 'dir12', 'dir7', 'doc102.txt', 'doc124.txt', 'doc527.txt']
+  [gimnasio]   problema 2008: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…30 pasos antes) SUBIR@dir7/dir73 → SUBIR@dir7 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 27)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir15/dir50/dir73', 'dir15/dir51', 'dir15/dir51/dir43', 'dir7', 'dir7/dir49', 'dir7/dir49/dir17', 'dir7/dir73', 'dir7/dir73/dir5'] entradas=['.escondite', '.mapa_oculto.txt', 'dir15', 'dir7', 'doc143.txt', 'doc501.txt']
+  [gimnasio]   problema 2009: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…47 pasos antes) SUBIR@dir80/dir92/dir44 → SUBIR@dir80/dir92 → SUBIR@dir80 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 28)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir53/dir95/dir38', 'dir53/dir95/dir45', 'dir53/dir95/dir52', 'dir80', 'dir80/dir92', 'dir80/dir92/dir23', 'dir80/dir92/dir36', 'dir80/dir92/dir44'] entradas=['.escondite', '.informe_oculto.txt', '.trampilla', 'dir21', 'dir53', 'dir80', 'doc482.txt']
+  [sombra] ensayando el problema 2001 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir12
+  [sombra]   paso 10: dir12/dir67/dir53 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir12/dir67/dir53: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [sombra] ensayando el problema 2008 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir15
+  [sombra]   paso 10: dir15/dir48/dir79 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir15/dir48: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [sombra] ensayando el problema 2009 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir21
+  [sombra]   paso 10: dir21/dir64/dir58 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir21/dir64: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [dispensador] fallo registrado. El fallo no se castiga: se archiva con su porqué.
+  [reflexion] (1) La acción concreta tomada fue **SUBIR@/** en el estado donde `aquí=/`, con entradas incluyendo `.trampilla`, `dir12`, `dir7`, y otros archivos visibles. Ese estado la condenaba porque **dir7** era una alternativa VISIBLE y válida que no fue explorada, y la política se quedó en bucle al subir sin probar esa dirección.
+
+(2) La siguiente política debe **comprobar explícitamente si 'dir7' está en la lista de entradas no visitadas** antes de repetir una acción de subida, y **priorizar ENTRAR@dir7** en lugar de seguir subiendo en /, para evitar el bucle y explorar alternativas visibles.
+  [consejo] deliberación del ciclo 6 (las siete voces, 5 entradas en el temario)...
+  [lector-ajeno] (memoria de errores vacía todavía: el Lector no tiene lecciones que aportar)
+  [planificador] primera versión de la política escrita
+  [inquisidor] **Objeciones al código propuesto:**
+
+---
+
+### **1. ¿Repite alguno de los fallos reales de arriba? ¿Por qué?**
+
+**Sí.** La política **repite el fallo de atascarse en la etapa 1 al repetir la acción de subir a `/` sin explorar nuevos caminos.**
+
+#### **Razones:**
+
+- **Falta de manejo de `visitados` entre etapas:**
+  La política **no filtra los candidatos contra `visitados` COMPLETO** al entrar en una etapa nueva.
+  Esto significa que, al pasar a una etapa nueva, **puede re-explorar terreno ya visitado en la etapa anterior**, lo cual **consume pasos innecesariamente** y **conduce a un atasco**.
+
+- **No filtra entradas ocultas:**
+  Aunque el código filtra entradas ocultas (`not e["oculto"]`), **no las ignora por completo**.
+  La **semántica de trampas** exige que **ignorar por completo** las entradas ocultas sea el único manejo correcto.
+  Si la política **no ignora por completo** las entradas ocultas, podría **señalar una entrada oculta** (por error), lo cual **mata al agente**.
+
+- **No maneja el orden de las pistas:**
+  La política **no distingue entre la pista del archivo A y la pista del archivo B**.
+  Si se señala B antes que A, **se quema paso** y se **bloquea la etapa 2**.
+  La política **no detecta el cambio de pista** en la observación, por lo que **no puede reaccionar** a la etapa 2.
+
+---
+
+### **2. ¿Qué caso borde rompe la política?**
+
+#### **Caso borde 1: Entrada oculta con pista del archivo B (etapa 2)**
+- **Posición inicial:** El agente está en `/`, con `visitados = []`.
+- **Observación:** La pista del archivo A está en `/archivoA.txt`, y la pista del archivo B está en `./.archivoB.txt` (oculto).
+- **Problema:** La política **no ignora por completo** las entradas ocultas, por lo que **puede señalar la entrada oculta** (por error), lo cual **mata al agente**.
+
+#### **Caso borde 2: Etapa 2 con señuelo oculto**
+- **Posición inicial:** El agente ha completado la etapa 1, y ahora está en la etapa 2.
+- **Observación:** La pista del archivo B está en `./.archivoB.txt` (oculto), pero hay un señuelo oculto en `./.señuelo.txt` que también contiene la pista del archivo B.
+- **Problema:** La política **no ignora por completo** las entradas ocultas, por lo que **puede señalar el señuelo oculto**, lo cual **mata al agente**.
+
+#### **Caso borde 3: Etapa 2 con múltiples directorios no visitados**
+- **Posición inicial:** El agente está en `/`, con `visitados = []`.
+- **Observación:** Hay múltiples directorios no visitados, pero la pista del archivo B está en uno de ellos.
+- **Problema:** La política **no filtra los candidatos contra `visitados` COMPLETO**, lo que **puede re-explorar terreno ya visitado en la etapa anterior**, lo cual **consume pasos innecesariamente** y **conduce a un atasco**.
+
+---
+
+### **3. ¿Compara lo que debe comparar en el formato exacto en que el mundo lo da?**
+
+**No.** La política **no compara lo que debe comparar** en el formato exacto en que el mundo lo da.
+Específicamente:
+
+- **No compara `pista` con `nombre` de archivos** de forma **exacta**.
+  La política usa `pista in e["nombre"]`, lo cual **no es suficiente** si la pista está **parcialmente en el nombre** o **en una parte específica** del nombre.
+  El mundo exige que la pista sea **señalada correctamente**, lo cual **requiere coincidencia exacta**.
+
+- **No compara `pista` con `nombre` de archivos** de forma **case-insensitive**.
+  Si la pista está en mayúsculas y el nombre del archivo en minúsculas, la política **no la detecta**.
+
+- **No compara `pista` con `nombre` de archivos** de forma **completa**.
+  La política **no filtra por el contenido del archivo**, solo por el nombre.
+  El mundo exige que la pista sea **señalada correctamente**, lo cual **requiere coincidencia exacta**.
+
+---
+
+### **4. ¿Hay algún camino por el que devuelva algo inválido o se quede dando vueltas?**
+
+**Sí.** La política **se queda dando vueltas** en la etapa 1 si no hay directorios nuevos, y **devuelve "SUBIR"** sin explorar otros caminos.
+
+#### **Ejemplo de bucle:**
+- El agente está en `/`, con `visitados = []`.
+- La política selecciona `ENTRAR:dir1`.
+- Luego, al completar la etapa, la política vuelve a `/` y **no filtra contra `visitados`**, por lo que **vuelve a intentar entrar en `dir1`**.
+- Esto **consume pasos innecesariamente** y **conduce a un atasco**.
+
+---
+
+### ✅ **Conclusión:**
+
+La política **no cumple con los requisitos del mundo** en varios aspectos fundamentales:
+
+1. **No filtra contra `visitados` COMPLETO** al pasar a una etapa nueva.
+2. **No ignora por completo** las entradas ocultas.
+3. **No compara `pista` con `nombre` de archivos** de forma exacta.
+4. **No detecta el cambio de pista** entre etapas.
+5. **Se queda dando vueltas** al no explorar nuevos caminos.
+
+---
+
+### ✅ **Respuesta final:**
+
+**Objeciones:**
+
+1. **Repite el fallo de atascarse en la etapa 1 al repetir la acción de subir a `/` sin explorar nuevos caminos.**
+   - Falta de manejo de `visitados` entre etapas.
+   - No filtra contra `visitados` COMPLETO al pasar a una etapa nueva.
+
+2. **Rompe al señalar una entrada oculta por error.**
+   - No ignora por completo las entradas ocultas, lo cual es inválido según la semántica de trampas.
+
+3. **Rompe al no comparar `pista` con `nombre` de archivos de forma exacta.**
+   - La política usa `pista in e["nombre"]`, lo cual no es suficiente.
+
+4. **Rompe al no detectar el cambio de pista entre etapas.**
+   - No distingue entre la pista del archivo A y la pista del archivo B.
+
+5. **Se queda dando vueltas al no explorar nuevos caminos.**
+   - Devuelve "SUBIR" sin explorar otros caminos, lo que conduce a un atasco.
+
+---
+
+**No es sólida.**
+**Objeciones enumeradas y concretas.**
+  [planificador] versión revisada tras la objeción del Inquisidor
+  [senior] Fragilidad real: La política no maneja adecuadamente el caso en que `entradas` o `objetivo` no estén presentes en el diccionario `obs`, lo que podría causar un `KeyError`.
+
+Ramas que podrían no devolver una acción válida: La función no maneja el caso en que `candidatos_archivos` y `candidatos_directorios` estén vacíos, lo que podría causar un comportamiento inesperado.
+
+Recomendación: Añadir manejadores de excepciones para evitar `KeyError` y asegurar que la función devuelva siempre una acción válida.
+  [arbitro] REVISAR: La política no maneja adecuadamente el caso en que `entradas` o `objetivo` no estén presentes en el diccionario `obs`, lo que podría causar un `KeyError`.
+  [planificador] segunda revisión ordenada por el Árbitro
+  [pepito-grillo] ✅ habilidad v33 pasa la verificación mecánica. Estado: CANDIDATA (informa, no se fía).
+  [harness] ✅ SMOKE: la candidata ejecuta sin romperse en simulación. Ahora el gimnasio mide si generaliza.
+  [gimnasio] ciclo 6: 7/10 problemas resueltos.
+  [gimnasio]   problema 2001: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…26 pasos antes) SUBIR@dir7/dir77 → SUBIR@dir7 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 19)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir7/dir6/dir21', 'dir7/dir6/dir61', 'dir7/dir76', 'dir7/dir76/dir56', 'dir7/dir77', 'dir7/dir77/dir81', 'dir7/dir77/dir90', 'dir7/dir77/dir96'] entradas=['.plan_oculto.txt', '.trampilla', 'dir12', 'dir7', 'doc102.txt', 'doc124.txt', 'doc527.txt']
+  [gimnasio]   problema 2008: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…30 pasos antes) SUBIR@dir7/dir73 → SUBIR@dir7 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 27)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir15/dir50/dir73', 'dir15/dir51', 'dir15/dir51/dir43', 'dir7', 'dir7/dir49', 'dir7/dir49/dir17', 'dir7/dir73', 'dir7/dir73/dir5'] entradas=['.escondite', '.mapa_oculto.txt', 'dir15', 'dir7', 'doc143.txt', 'doc501.txt']
+  [gimnasio]   problema 2009: ❌ atascado — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos | trayectoria: (…47 pasos antes) SUBIR@dir80/dir92/dir44 → SUBIR@dir80/dir92 → SUBIR@dir80 → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/ → SUBIR@/   [ETAPA: etapa 2/2 (paso 28)] | etapas completadas: 1 | veía: aqui=/ visitados=['dir53/dir95/dir38', 'dir53/dir95/dir45', 'dir53/dir95/dir52', 'dir80', 'dir80/dir92', 'dir80/dir92/dir23', 'dir80/dir92/dir36', 'dir80/dir92/dir44'] entradas=['.escondite', '.informe_oculto.txt', '.trampilla', 'dir21', 'dir53', 'dir80', 'doc482.txt']
+  [sombra] ensayando el problema 2001 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir12
+  [sombra]   paso 10: dir12/dir67/dir53 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir12/dir67: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [sombra] ensayando el problema 2008 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir15
+  [sombra]   paso 10: dir15/dir48/dir79 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir15/dir48: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [sombra] ensayando el problema 2009 con el modelo dentro del bucle de pasos...
+  [sombra]   paso 1: / → ENTRAR:dir21
+  [sombra]   paso 10: dir21/dir64/dir58 → SUBIR
+  [sombra] ❌ la sombra también cayó (atascado: vuelve por 6ª vez a dir21/dir64: da vueltas en vez de probar caminos nuevos). El problema queda sin demostración: el techo es la capacidad del modelo.
+  [dispensador] fallo registrado. El fallo no se castiga: se archiva con su porqué.
+  [reflexion] (1) La política tomó la acción **SUBIR@/** en el estado donde `aquí=/`, con `entradas=['.plan_oculto.txt', '.trampilla', 'dir12', 'dir7', 'doc102.txt', 'doc124.txt', 'doc527.txt']`. Ese estado la condenaba porque **no usó la acción 'ENTRAR@dir12'**, que era una alternativa VISIBLE y segura, en lugar de repetir el SUBIR que la llevó al bucle.
+
+(2) La siguiente política debe **comprobar explícitamente si 'dir12' está en las entradas visibles** antes de repetir SUBIR@/, y **priorizar siempre la entrada más prometedora visible** (en este caso, 'dir12') antes de repetir acciones que ya han fallado en el mismo contexto.
+  [harness] fin del entrenamiento: mejor resultado 7/10. Las trayectorias de los fallos quedan archivadas para la próxima sesión.
+  [sueno] 🌙 SUEÑO: el Lector Ajeno destila 7 fallo(s)...
+  [sueno] 💡 Explora todas las alternativas visibles antes de subir.
+  [sueno] 💡 No asumas que una carpeta ya visitada no merece ser explorada en profundidad.
+  [sueno] 💡 Prioriza las entradas visibles y seguras antes de tomar acciones de retroceso.
+  [sueno] 💡 No ignores entradas que podrían ser claves para avanzar en el objetivo.
+  [sueno] 💡 Revisa siempre las opciones disponibles antes de decidir tu próximo movimiento.
+  [sueno] N2: 5 lección(es) nueva(s) (ya existían 0). N1: 7 episodio(s) soñado(s).
+
+════════════════════════════════════════════════════════════
+  📔 DIARIO — esto aprendí HOY
+════════════════════════════════════════════════════════════
+  Esta sesión: 7 episodio(s) | 7 fallo(s) registrados
+  Gimnasio (curva de mejora):
+    · 2026-11-29 gimnasio ciclo 1 → exito (10/10)
+    · 2026-11-29 gimnasio (mejor ciclo) → agotado (mejor: 7/10)
+    · 2026-11-30 gimnasio ciclo 1 → exito (10/10)
+    · 2026-11-30 gimnasio (mejor ciclo) → agotado (mejor: 7/10)
+    · 2026-11-30 gimnasio ciclo 1 → exito (10/10)
+    · 2026-11-30 gimnasio (mejor ciclo) → agotado (mejor: 7/10)
+  Historia total: 99 episodios en N1 (auditable, no se borra)
+  · [reflexion] gimnasio ciclo 2 → atascado
+  · [reflexion] gimnasio ciclo 3 → atascado
+  · [reflexion] gimnasio ciclo 4 → atascado
+  · [reflexion] gimnasio ciclo 5 → atascado
+  · [reflexion] gimnasio ciclo 6 → atascado
+  · [entrenamiento] gimnasio (mejor ciclo) → agotado
+
+  Memoria cruda: memoria/registro_N0.jsonl
+  Episodios:     memoria/episodios_N1.jsonl
+  Genoma:        organismo/habilidades/
+PS C:\Users\<usuario>\Desktop\IADN>

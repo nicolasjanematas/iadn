@@ -246,7 +246,13 @@ def arbol_aleatorio(seed: int, nombre=None):
     def sub(dirpath, profundidad):
         n_hijos = rng.randint(1, 3) if profundidad < 3 else 0
         hijos = [f"dir{rng.randint(1, 99)}" for _ in range(n_hijos)]
-        for h in set(hijos):
+        # v0.6.2: dict.fromkeys en vez de set — la iteración de un set de
+        # strings depende de PYTHONHASHSEED (aleatorio en cada arranque),
+        # así que el MISMO seed daba árboles distintos entre procesos y el
+        # gimnasio no era reproducible entre sesiones (lección del segundo
+        # gimnasio difícil: 9/10 una sesión, 7/10 la siguiente con la misma
+        # habilidad validada y las mismas semillas).
+        for h in dict.fromkeys(hijos):
             (dirpath / h).mkdir(exist_ok=True)
             sub(dirpath / h, profundidad + 1)
         for i in range(rng.randint(1, 3)):

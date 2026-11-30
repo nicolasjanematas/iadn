@@ -10,6 +10,12 @@ MODELO = "qwen3:8b"
 # Si no quieres descargarlo, pon aquí "qwen3:8b" y listo.
 MODELO_CODIFICADOR = "qwen2.5-coder:7b"
 
+# Sombra (v0.7.2): modelo del agente paso a paso que reintenta los fallos
+# del gimnasio. None = el modelo base (MODELO). Si instalas otro con
+# `ollama pull` (p.ej. "gpt-oss:20b", que corre en 16 GB de RAM), ponlo
+# aquí y la sombra lo usará sin tocar nada más.
+MODELO_SOMBRA = None
+
 OLLAMA_URL = "http://localhost:11434/api/generate"
 OLLAMA_TAGS = "http://localhost:11434/api/tags"
 

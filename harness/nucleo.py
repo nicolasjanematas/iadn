@@ -41,6 +41,18 @@ NOMBRES_PROHIBIDOS = {
 # "*" = cualquier nombre del módulo; un set = solo esos nombres.
 IMPORTS_PERMITIDOS = {"math": "*", "collections": {"deque"}}
 
+# Atributos de introspección prohibidos (auditoría v0.7.2): desde un
+# generador, .gi_frame.f_back llega al frame del gimnasio y de ahí a sus
+# builtins/globals: fuga de la jaula verificada (PoC escribía archivos
+# fuera del sandbox con código que Pepito aprobaba). HONESTIDAD: una lista
+# negra AST nunca es una jaula completa — la definitiva es la ejecución en
+# proceso hijo aislado (hoja de ruta v0.9). Esto cierra el vector demostrado.
+ATRIBUTOS_PROHIBIDOS = {
+    "gi_frame", "gi_code", "gi_running", "cr_frame", "cr_code",
+    "ag_frame", "ag_code", "tb_frame", "tb_next",
+    "f_back", "f_globals", "f_locals", "f_builtins", "f_code", "f_trace",
+}
+
 
 class ViolacionLineaRoja(Exception):
     pass
@@ -80,6 +92,9 @@ def pepito_grillo(codigo: str):
         # Sin acceso a atributos dunder (__class__, __dict__...)
         if isinstance(nodo, ast.Attribute) and nodo.attr.startswith("__"):
             motivos.append(f"atributo dunder prohibido: {nodo.attr}")
+        # Sin introspección de frames (fuga de jaula verificada v0.7.2)
+        if isinstance(nodo, ast.Attribute) and nodo.attr in ATRIBUTOS_PROHIBIDOS:
+            motivos.append(f"atributo de introspección prohibido: {nodo.attr}")
         # Sin bucles potencialmente eternos
         if isinstance(nodo, ast.While) and isinstance(nodo.test, ast.Constant) \
                 and nodo.test.value is True:
@@ -161,7 +176,7 @@ RUTA_SELLO = RUTA_HARNESS / "integridad.json"
 # nuevo se añade a la lista y se sella en cuanto se ve por primera vez;
 # uno EXISTENTE con huella distinta sigue siendo violación de línea roja.
 ARCHIVOS_CONGELADOS = ["bateria.py", "bateria_archivos.py", "gimnasio.py",
-                       "gimnasio2.py"]
+                       "gimnasio2.py", "gimnasio3.py"]
 
 
 def _sha256(ruta: Path) -> str:

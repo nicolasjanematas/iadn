@@ -87,4 +87,4 @@
   Memoria cruda: memoria/registro_N0.jsonl
   Episodios:     memoria/episodios_N1.jsonl
   Genoma:        organismo/habilidades/
-PS C:\Users\nicol\Desktop\IADN-v0.1-primer-latido>
+PS C:\Users\<usuario>\Desktop\IADN>

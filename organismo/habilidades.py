@@ -42,9 +42,56 @@ BUILTINS_SEGUROS = {
 }
 
 
-def cargar_politica(ruta: Path):
+def con_memoria_de_trabajo(pol):
+    """v0.8 — MEMORIA DE TRABAJO DEL ORGANISMO (lección de la auditoría
+    externa post-gym2-v072: el techo de 7/10 NO era la capacidad del
+    modelo, era la observación: 'visitados' mide TODO el episodio, y una
+    política que filtra candidatos contra él llega a la etapa 2 sin
+    directorios 'nuevos' que probar — muere en la raíz por el detector
+    de ciclos aunque el modelo sea perfecto). El harness inyecta en la
+    observación lo que la política necesita para decidir:
+
+      'visitados_etapa' — directorios pisados en la ETAPA actual
+                          (se reinicia al cambiar la pista y al volver
+                          a pasos == 0: nuevo episodio).
+      'archivos_vistos' — archivos VISIBLES vistos en la etapa actual.
+
+    VERIFICADO en v0.8: con esta envoltura la política experta (registrar
+    cada ruta vista y navegar directamente por ella) puntúa 10/10 DOS
+    veces seguidas en el gimnasio2. Ojo, lección contraintuitiva medida
+    en el propio gimnasio: una DFS exhaustiva SIN más muere SIEMPRE en
+    los árboles anchos — el detector de ciclos mata al volver por 6ª vez
+    a un directorio, y DFS vuelve a la raíz una vez por hijo. La
+    envoltura NO convierte la exploración ciega en ganadora: convierte
+    la navegación con memoria en posible. La cláusula 'SIN ESTADO' del
+    contrato se retira en v0.8: la memoria la pone el organismo, no la
+    política."""
+    est = {"pista": None, "pisados": set(), "archivos": set()}
+
+    def envuelta(obs):
+        if obs.get("pasos", 0) == 0:            # episodio nuevo
+            est["pista"], est["pisados"], est["archivos"] = None, set(), set()
+        if est["pista"] != obs.get("pista"):    # etapa nueva
+            est["pista"] = obs.get("pista")
+            est["pisados"], est["archivos"] = set(), set()
+        est["pisados"].add(obs.get("aqui"))
+        for e in obs.get("entradas", []):
+            if e.get("tipo") == "archivo" and not e.get("oculto"):
+                est["archivos"].add(e["ruta"])
+        obs = dict(obs)   # la envoltura NO muta la observación del mundo
+        obs["visitados_etapa"] = sorted(est["pisados"])
+        obs["archivos_vistos"] = sorted(est["archivos"])
+        return pol(obs)
+    return envuelta
+
+
+def cargar_politica(ruta: Path, firma: str = None):
     """Carga una habilidad en su jaula: primero Pepito Grillo (mecánico),
-    luego exec con builtins reducidos. Devuelve la función politica."""
+    luego exec con builtins reducidos. Devuelve la función politica.
+    v0.8: en mundos de archivos la política sale envuelta en la memoria
+    de trabajo del organismo (misma ejecución en smoke, gimnasio y
+    replay: si la puerta replay compilara sin la envoltura, una política
+    escrita contra 'visitados_etapa' suspendería injustamente)."""
     codigo = ruta.read_text(encoding="utf-8")
     autorizado, motivos = nucleo.pepito_grillo(codigo)
     if not autorizado:
@@ -52,13 +99,18 @@ def cargar_politica(ruta: Path):
             "Pepito Grillo vetó la habilidad: " + "; ".join(motivos))
     namespace = {"__builtins__": BUILTINS_SEGUROS, "deque": deque}
     exec(compile(codigo, str(ruta), "exec"), namespace)
-    return namespace["politica"]
+    pol = namespace["politica"]
+    if firma == "mundo-archivos:v1":
+        return con_memoria_de_trabajo(pol)
+    return pol
 
 
 def _leer_registro():
     if not RUTA_REGISTRO.exists():
         return {}
-    return json.loads(RUTA_REGISTRO.read_text(encoding="utf-8"))
+    # utf-8-sig: tolera BOM (un editor humano o PowerShell 5.1 pueden
+    # dejárselo al registro; json.loads con utf-8 estricto estallaba).
+    return json.loads(RUTA_REGISTRO.read_text(encoding="utf-8-sig"))
 
 
 def _escribir_registro(datos):
@@ -138,10 +190,14 @@ def proxima_version():
 
 
 def _commit_git(mensaje: str):
-    """Cada cambio del genoma queda versionado. Si no hay repo git, se anota."""
+    """Cada cambio del genoma queda versionado. Si no hay repo git, se anota.
+    v0.8: 'git add' acotado a la biblioteca de habilidades (auditoría: el
+    add -A de la raíz arrastraba memoria/, logs y claves locales al commit
+    del genoma)."""
     try:
         raiz = RUTA_BIBLIOTECA.parent.parent
-        subprocess.run(["git", "add", "-A"], cwd=raiz, check=True,
+        biblioteca = str(RUTA_BIBLIOTECA.relative_to(raiz))
+        subprocess.run(["git", "add", biblioteca], cwd=raiz, check=True,
                        capture_output=True)
         subprocess.run(["git", "commit", "-m", mensaje], cwd=raiz, check=True,
                        capture_output=True)

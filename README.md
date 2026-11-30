@@ -179,6 +179,125 @@ El gimnasio v0.5 pregunta una cosa por problema; el consejo aprendió a responde
 - **Cuarto archivo congelado** (`harness/gimnasio2.py`), sellado junto a las baterías y el gimnasio 1; el sello existente se extiende sin romperse (los archivos nuevos se añaden; solo modificar uno sellado exige re-sello humano).
 - La jaula de ejecución de habilidades gana clases de excepción (`try/except` era imposible sin ellas: una política que gestiona errores de forma proactiva los necesita).
 
+### v0.6.1 — el consejo ataca el fallo real, no el fantasioso
+
+La primera sesión real del gimnasio difícil dejó dos vergüenzas útiles (mejor resultado 9/10, cinco ciclos clavados en el mismo problema): la **reflexión** del organismo respondía con consejos genéricos —"explora nuevas rutas", "diversifica", "evita bucles"— cinco veces seguidas mientras la política repetía la misma acción inútil en el mismo sitio, y el **Inquisidor** gastaba sus objeciones en mecánicas imposibles ("la política no relee la observación tras completar la etapa") en vez del fallo real que tenía delante.
+
+- **Reflexión con nombre y apellidos**: recibe el estado que veía la política al fallar (`aqui`, `visitados`, `entradas`) y su cola de trayectoria, y su prompt prohíbe explícitamente el consejo genérico: debe citar la acción exacta, el lugar exacto y la alternativa visible que ignoró. Además, si el mismo fallo se repite en varios problemas del ciclo, la reflexión lo trata como **sistémico** (un bug de la política, no mala suerte).
+- **Inquisidor con las garantías del contrato**: su prompt recuerda que la política es una función sin estado a la que el mundo llama en cada paso con la observación completa — cualquier objeción que solo tenga sentido si la política "dejara de mirar" o tuviera memoria oculta es mecánicamente inválida y se descarta. Y ataca **primero los fallos reales de la sesión** (trayectorias incluidas): su deber es encontrar por qué la propuesta repetirá lo que ya falló, antes de inventar casos borde.
+- Ni un archivo congelado tocado: es un cambio de prompts y de señal, no de física.
+
+### v0.6.2 — la segunda sesión real del gimnasio difícil: trampas, tabú y reproducibilidad
+
+La re-prueba de v0.6.1 confirmó el arreglo (la reflexión nombró por primera vez la acción exacta —`SUBIR@/` en `aqui=/`— y el Inquisidor abrió atacando los fallos reales), pero dejó al descubierto la siguiente capa, y un bug de código de los serios:
+
+- **La reflexión no conocía las reglas del mundo**. Tras un paro del reflejo por intentar `ENTRAR:.trampilla`, elogió la trampa como "la alternativa visible que no usó" — dos veces — e incluso recomendó acciones inexistentes ("usa LISTAR o BUSCAR"). Su prompt recibe ahora el contrato: acciones válidas y la regla de que toda entrada que empieza por `.` es trampa mortal, nunca una alternativa.
+- **El Inquisidor confundía ignorar trampas con un defecto**. Presionó dos veces con "la política no gestiona las entradas ocultas" y el Planificador obedeció entrando en ellas: dos ciclos a 0/10, todo reflejo. Las garantías de su prompt añaden la **semántica de trampas**: no procesar una entrada oculta es el único comportamiento correcto, y toda objeción que pida gestionarla más es inválida — misma categoría que las objeciones de memoria oculta.
+- **Memoria tabú contra la oscilación**. El consejo osciló 7→7→0→7→7→0 porque cada deliberación solo veía el fallo del ciclo inmediato y reintroducía cambios ya castigados con 0/10. El entrenamiento lleva ahora un historial por ciclo (puntuación + fallo dominante) que llega al Planificador y al Inquisidor: un ciclo con menos puntos que el mejor anterior marca un cambio que empeoró el resultado; no se reintroduce.
+- **El gimnasio era irreproducible entre sesiones** (bug, no filosofía): la generación del árbol iteraba un `set` de strings, cuyo orden depende del hash aleatorio de cada arranque de Python — la misma semilla daba mundos distintos (9/10 una sesión, 7/10 la siguiente con la misma habilidad). Un `dict.fromkeys` lo vuelve determinista: mismas semillas, mismos problemas, en cualquier máquina. Evidencia comparable.
+
+Ni un archivo congelado tocado.
+
+### v0.7.1 — modo sombra: capacidad primero, aprendizaje después
+
+La quinta sesión real (v0.6.3, curva 7,7,7,7,0,0) cerró la discusión con una conclusión incómoda: **el bucle solo-prompt no estaba aprendiendo**. El diagnóstico correcto llegó cuatro ciclos seguidos ("ENTRA en dir12") y el código no lo ejecutó nunca; los ciclos 5 y 6 regresaron a modos de fallo nuevos (crash de tipos, ruta-en-acción). Toda la señal del gimnasio era negativa — "moriste en la etapa 2" no dice qué hacer, solo qué no hacer — y de señal exclusivamente negativa no se destila estrategia. La lección previa al aprendizaje automático vale aquí tal cual: **para que un agente aprenda, primero tiene que ser capaz de acertar**.
+
+El modo sombra (`--entrenar --sombra`) devuelve al modelo al bucle de pasos que la arquitectura de habilidades compiladas había sacado: sobre cada problema que el gimnasio suspende, un agente **paso a paso** (observa → decide una acción → observa de nuevo, con el mismo modelo local) intenta resolverlo con el presupuesto completo. Dos resultados posibles, los dos informativos:
+
+- **La sombra resuelve el problema** → su trayectoria queda archivada como **demostración positiva**. El Planificador deja de adivinar la estrategia de un informe de fallo: la tiene decision a decision, con lo que se veía en cada paso. Su trabajo cambia de "inventar qué probar" a **destilar** una conducta demostrada a código que funcione en cualquier estado.
+- **La sombra también cae** → es evidencia de que el techo es la capacidad del modelo para esta tarea, no la arquitectura de ejecución a ciegas. Dato decisivo para decidir el siguiente paso del proyecto.
+
+Y entre la propuesta y el gimnasio entra una **puerta replay mecánica** (`organismo/sombra.py:validar`): la política compilada debe *reproducir en simulación* (sin modelo, milisegundos) cada problema demostrado. Si se aparta de lo que la sombra hizo — `SUBIR` en la raíz, ruta completa en `ENTRAR:`, `.split()` sobre un diccionario — se rechaza sin gastar evaluación. Los modos de muerte de los ciclos 5 y 6 de la sesión v0.6.3 quedan imposibles de repetir en silencio.
+
+```
+python main.py --mundo archivos --entrenar --dificil --sombra
+```
+
+Coste honesto: la sombra consume llamadas al modelo por cada paso de cada problema fallado (minutos por problema en CPU). Por eso `--sombra` es opt-in y solo corre sobre los fallos.
+
+La cadena completa, por fin con señal positiva en el medio: **capacidad (sombra) → acierto archivado (demo) → destilación (planificador) → verificación (replay) → generalización medida (gimnasio)**.
+
+#### Primera sesión con sombra (curva 7,0,0,7,7,7) y su experimento de control
+
+La primera sesión real con `--sombra` no movió el punto fijo: mejor 7/10, con los problemas 2001/2008/2009 muriendo igual que en las cuatro sesiones anteriores. Y dejó dos datos limpios:
+
+- **La sombra cayó 32/32** — incluidos los siete problemas que la política compilada resuelve sin despeinarse. Con el briefing completo del mundo, el modelo local paso a paso no sostiene una exploración sistemática de 30-60 pasos: regresa a la rama ya explorada en lugar de probar la hermana, y el detector de ciclos lo ejecuta. El techo para estas tareas es la capacidad del modelo, no la arquitectura de ejecución a ciegas.
+- **El bucle se frenó a sí mismo dos ciclos**: una política que convertía la pista (una palabra: `guia`, `factura`…) a entero crasheó en el paso 0 de los diez problemas, el consejo la vio y la "revisión" salió con el mismo crash. Sin demos no hay replay que verifique y nada ejecuta la política antes del gimnasio — es el agujero que cierra el smoke test de la v0.7.2.
+
+Quedaba un cabo suelto argumental: ¿y si el *briefing* de la sombra (las REGLAS, las lecciones, la memoria reciente) frena al modelo en vez de ayudarlo? `experimento_qwen_solo.py` es el control: **el mismo mecanismo paso a paso con un prompt mínimo** que solo dice cómo se escribe una acción — ni reglas del mundo, ni lecciones, ni consejos.
+
+```
+python experimento_qwen_solo.py            # los 3 problemas duros
+python experimento_qwen_solo.py --todas    # los 10, con estilo minimo o desnudo
+```
+
+- Si qwen-solo resuelve algo que la sombra no resolvió → el briefing era parte del freno: toca revisar las REGLAS, no el modelo.
+- Si cae igual → el techo es la capacidad del modelo, confirmado dos veces y con dos prompts distintos. Fin de la discusión.
+
+**Resultado del control (noviembre 2026): 0/10 en los dos estilos.** Con el prompt mínimo el modelo explora correctamente en los primeros pasos (el briefing aporta disciplina, no la frena), pero se desordena en la etapa 2 igual que con las REGLAS: el problema no es el texto del briefing. Y en estilo desnudo degenera a señalar un documento al azar desde el paso 1 y repetir hasta que el detector de ciclos lo ejecuta. Dato honesto: 0/10 del control frente a 7/10 del organismo compilado no prueba que "el sistema entrene al modelo" (no hay entrenamiento de pesos), prueba que **compilar el modelo en un organismo con memoria, veto mecánico y destilación le saca 7 puntos donde el modelo crudo saca 0**.
+
+### v0.7.2 — smoke test, reflexión con el crash delante y cerebro configurable para la sombra
+
+La primera sesión con sombra dejó tres grietas concretas y esta versión las cierra:
+
+- **Smoke test mecánico**: antes de gastar el ciclo del gimnasio, la candidata ejecuta UN problema en simulación (milisegundos, sin modelo). Si se rompe —excepción en el paso 0, como las v24/v25 de la sesión 1, que crashearon con `int('guia')` DOS ciclos seguidos— no se gasta el gimnasio: vuelve a deliberación con el crash como retroalimentación. Una sola oportunidad por candidata (la siguiente tiene la suya propia), y una vez superado, el gimnasio mide generalización como antes. Lección aplicada: *sin ejecución previa, "revisión" es reescribir y esperar*.
+- **Reflexión con el código y la excepción delante**: cuando el resultado es `error`, la reflexión recibe el código completo de la política rota y la excepción como evidencia principal, con una orden explícita: localiza la línea que explota y PROHIBIDO atribuir acciones que no consten en la trayectoria. En la sesión 1 la reflexión de un crash describió un SEÑALAR de un oculto que jamás ocurrió (la política murió en el paso 0 sin trayectoria) y a partir del ciclo 4 recicló un diagnóstico falso durante tres ciclos: el prompt ya no da espacio para esa alucinación.
+- **Cerebro configurable para la sombra** (`MODELO_SOMBRA` en `config.py`): la sombra puede correr con otro modelo local sin tocar nada más (`ollama pull gpt-oss:20b`, diseñado para 16 GB de RAM, y poner su nombre en `config.py`). Además la extracción de la acción toma la **última** aparición del patrón, no la primera: los modelos de razonamiento mencionan acciones descartadas dentro del thinking, y la acción real es la final.
+- **Nada congelado tocado**: los cinco sellos verificados byte a byte tras el build.
+
+#### Segunda sesión con sombra (curva 7×6): la condición de parada salta
+
+La sesión 2 corrió con `MODELO_SOMBRA = "gpt-oss:20b"`: curva **7,7,7,7,7,7**, mismos tres problemas muriendo en la etapa 2, y la sombra cayó **0/18** con el mismo fallo que qwen3:8b (0/32 en la sesión 1). Cero demostraciones en 50 intentos. La v0.7.2 funcionó como se diseñó — smoke ✅ los cinco ciclos, reflexiones concretas y fundamentadas, ningún crash — pero la evidencia correcta en el prompt no basta: seis deliberaciones no sintetizaron la rama "etapa 2: re-escanear señalando cada documento visible". Con dos sesiones sin superar el 7/10, la hipótesis del bucle solo-prompts quedó falsificada para este régimen de tareas. **Y la conclusión del postmortem fue a su vez corregida el mismo día**, tras una auditoría técnica externa: el techo no era el modelo sino que el organismo negaba a la política la memoria de trabajo (en la etapa 2, `visitados` ya contiene todo el árbol) y el contrato del consejo la declaraba "SIN ESTADO". Verificado contra el gimnasio congelado: una política de 7 líneas sin estado + una envoltura de observación con `visitados_etapa` = **10/10**. La autopsia completa, con la corrección y el plan reordenado, está en [POSTMORTEM-gym2-sombra.md](POSTMORTEM-gym2-sombra.md). El siguiente paso es v0.8 (memoria de trabajo en la observación + sesión de confirmación); el LoRA queda aplazado hasta que la observación deje de ser el cuello — y la auditoría también destapó y corrigió una fuga de la jaula AST por introspección de frames, con el exploit convertido en test.
+
+### v0.6.3 — la cuarta sesión real: diagnosticar la etapa correcta
+
+La re-prueba de v0.6.2 confirmó sus arreglos (curva 7→7→7→7→7→7: el modo 0/10 por tocar trampas desapareció del todo; reflexiones sanas) pero seis ciclos seguidos produjeron políticas de papel distintas funcionalmente idénticas: las tres muertes de cada ciclo (problemas 2001/2008/2009) eran siempre la misma. El análisis del log reveló que **el consejo llevaba tres sesiones diagnosticando la etapa equivocada**: el informe del gimnasio difícil dice en qué etapa murió la política (los tres problemas COMPLETABAN la etapa 1 y morían re-explorando en la etapa 2), pero la reflexión no recibía ese dato y el resumen de trayectoria escondía el marcador de cambio de etapa fuera de los últimos 8 pasos. Todas las reflexiones recetaban para la etapa 1 un problema de la etapa 2.
+
+- **La etapa viaja con la señal**: la línea de fallo y el diagnóstico de la reflexión dicen explícitamente cuántas etapas se completaron y en cuál murió la política.
+- **Trayectoria con memoria de etapas**: el resumen conserva siempre los marcadores "→ ETAPA SIGUIENTE", aunque caigan fuera de la cola de los últimos pasos.
+- **Contrato de la etapa 2 en la descripción del gym**: `visitados` no se reinicia entre etapas — es la huella de todo el episodio; re-explorar terreno ya pisado es la causa de muerte nº 1 (presupuesto compartido de 90 pasos y detector de ciclos por etapa).
+- **Anti-punto-fijo**: el Planificador recibe ahora su propia política anterior con su nota (código completo + puntuación) y la exigencia de diferencia mecánica en el manejo del fallo dominante. Reescribir lo mismo con otras palabras deja de ser gratis.
+- **Menos ruido**: garantía del mundo al Inquisidor (exactamente UN archivo no oculto contiene la pista; las ocultas son señuelos puros —objeciones de "la pista podría estar oculta" inválidas de raíz) y prioridad al Árbitro (las preocupaciones genéricas de robustez no desplazan al fallo real).
+
+Ni un archivo congelado tocado.
+
+### v0.8 — memoria de trabajo del organismo (y dos cierres de auditoría)
+
+La auditoría externa del postmortem gym2-v072 (¡gracias, Claude!) dejó una conclusión incómoda y dos agujeros de seguridad. Esta versión actúa sobre las tres:
+
+- **La observación era el techo, no el modelo (confirmado y corregido)**. El postmortem original concluía "el techo son los pesos → LoRA". Falso: `visitados` mide TODO el episodio, y una política que filtra candidatos contra él llega a la etapa 2 sin directorios "nuevos" que probar — muere en la raíz por el detector de ciclos aunque el modelo sea perfecto. El organismo le ocultaba información a su propia política. **v0.8: el harness inyecta memoria de trabajo en la observación** del gimnasio difícil: `visitados_etapa` (pisados en la etapa actual, se reinicia al cambiar la pista) y `archivos_vistos` (archivos visibles de la etapa). La cláusula "política SIN ESTADO" del contrato se retira: la memoria la pone el organismo, no la política. La envoltura se aplica en smoke, gimnasio y replay por igual (misma ejecución en las tres puertas).
+- **Corrección honesta de una expectativa nuestra**: medimos que "una DFS de 7 líneas + envoltura = 10/10" era falso — la DFS exhaustiva muere SIEMPRE en árboles anchos (vuelve a la raíz una vez por hijo; el detector mata a la 6ª visita). Lo que sí puntúa 10/10 dos veces seguidas es la estrategia **registrar cada ruta vista y navegar directamente por ella** (política experta de `experimentos/politica_experta_v2.py`). La lección del gimnasio no es "explora todo", es "no re-explores lo que recuerdas". El prompt del Planificador lo dice así, con el atajo de la etapa 2 y el problema 2004 (29 directorios) como límite real del presupuesto.
+- **Fuga de la jaula AST cerrada**: el veto por AST solo bloqueaba atributos dunder; un generador (`gen.gi_frame`) → `f_back` → `f_builtins` leía y escribía archivos FUERA del sandbox (PoC reproducido, escribió en `/tmp` desde dentro del gimnasio). `harness/nucleo.py` vet ahora la introspección de frames/generadores explícitamente. Queda dicho en el propio código: una lista negra AST no es una caja fuerte — la jaula definitiva es proceso aislado (v0.9).
+- **Reflexión sobre el fallo DOMINANTE**: la reflexión ataca ahora el par resultado+detalle más frecuente, no el primero de la lista (la semilla más baja). Y el diario etiqueta el gimnasio por nombre: `gimnasio`/`gimnasio2`.
+- **`git add` acotado**: el commit del genoma ya no arrastra la raíz entera (memoria, logs, claves locales) — solo la biblioteca de habilidades.
+- **Pruebas de regresión** (`tests/test_v08.py`, sin dependencias: `python -m tests.test_v08`): el PoC de la fuga vetado, las políticas legítimas aprobadas, la envoltura (claves, reinicios, no mutación), la DFS muerta por detector como registro honesto, y la experta 10/10 dos veces.
+
+Ni un archivo congelado tocado (verificado byte a byte contra el paquete v0.7.2).
+
+### v0.8.1 — el examen reservado: generalización, no memorización
+
+Primera sesión v0.8 (2026-11-30): **10/10 en el primer ciclo** — el consejo con modelos locales (qwen3:8b + qwen2.5-coder:7b) escribió la estrategia ganadora a la primera en cuanto la observación se lo permitió. Un ciclo, sin embargo, no cierra el caso: son las mismas 10 semillas de siempre. Esta versión añade la prueba que distingue "aprendió la estrategia" de "memorizó los árboles":
+
+- **Gimnasio3 congelado** (quinto archivo sellado): mecánica IDÉNTICA al gimnasio difícil — mismas reglas, mismo presupuesto de 90 pasos, mismo detector — con 10 semillas **reservadas** (3001-3010) que nunca están disponibles para entrenamiento ni reflexión.
+- **`python main.py --mundo archivos --examen`**: mide la habilidad VALIDADA contra las semillas inéditas, sin consejo ni sombra. Y cada validación en el gimnasio difícil **dispara el examen automáticamente**: una habilidad validada en el aula que cae en terreno nuevo lo dice el diario en voz alta ("generalización NO demostrada").
+- **Ruido del consejo recortado** (auditoría): el Inquisidor tiene tope de 3 objeciones y prohibido repetir la misma en las cuatro respuestas; el Senior tiene garantía explícita de que la política SIEMPRE devuelve una acción válida (el SUBIR del último recurso es correcto; recomendar None es un disparo al pie); el Lector Ajeno solo destila lecciones con anclaje concreto — cada lección debe citar una acción o un campo de la observación, y un filtro mecánico descarta las frases de autoayuda que ensuciaban N2.
+- **Logs anonimizados**: las rutas personales de los registros publicados llevan marcador de usuario.
+
+Verificado: 6/6 pruebas de regresión (incluida la experta 10/10 en reservadas, con márgenes de 8-46 pasos de 90), sellos byte a byte, mocks de gym1/gym2/sombra y del examen automático.
+
+### v0.8.2 — el torneo de borradores: el consejo compite contra sí mismo
+
+Tercera auditoría externa, sobre la evidencia de las réplicas: la réplica 1 resolvió el gimnasio difícil 10/10 a la primera; la réplica 2, con idéntico código, perdió ciclos recuperando lo que ya tenía — **el proceso de revisión rompió código bueno** (objeciones falsas del Inquisidor que el Planificador obedeció). La varianza no estaba en la capacidad sino en que una revisión empeoradora siempre ganaba por orden de llegada. Esta versión convierte esa debilidad en selección natural:
+
+- **Torneo de borradores** (el arreglo más importante de la auditoría): `consejo.deliberar` anota cada versión que escribe el Planificador (original, revisada tras el Inquisidor, revisada tras el Árbitro) y, antes de elegir, **cada una se ejecuta en simulación mecánica sobre 3 problemas del gimnasio** (milisegundos, sin modelo). Se conserva la que más puntúa — no la última. Empate → gana la más temprana (Occam). Código que no compila o que la jaula veta puntúa -inf y no rompe el torneo; si ninguno ejecuta, decide el veto de Pepito como siempre. Una revisión que empeora el resultado se descarta sola, con el marcador transcrito al acta (`[torneo] 🏆 original=2954; inquisidor=2954. Se conserva 'original'.`). El organismo no importa el harness para puntuar: main.py inyecta el puntuador como función.
+- **Smoke test extendido**: además de `error`, rechaza candidata con reflejo/atascado en los dos primeros pasos — un toque de trampa en el paso 0-1 es un bug de código, no una estrategia que el gimnasio pueda puntuar.
+- **La sombra salta los bugs de paso 0**: si el fallo es error/reflejo en el paso 0-1, caminar distinto no lo arregla (un NameError no se resuelve andando) — se registra el salto en vez de quemar minutos de sombra.
+- **Memoria de trabajo en TODOS los caminos**: la envoltura (`visitados_etapa`, `archivos_vistos`) ya se aplicaba en smoke/gimnasio/replay; ahora también en camino lento, camino rápido y vida propia (la réplica 1 la echó en falta en el camino rápido: KeyError).
+- **Anclajes de sueño por firma**: el filtro del Lector Ajeno es por mundo — una lección que cita `trampa`/`meta` (rejilla) ya no puede entrar en el temario de archivos, y viceversa. Coincidencia por palabra completa: sin ella, `visitados_etapa` haría positivo el anclaje `etapa` del otro mundo.
+- **Preparado para el experimento de control**: el consejo breve (`CONSEJO_COMPLETO=False`, 3 voces) ya existía; las réplicas con y sin consejo completo ahora compiten sobre el mismo código.
+
+Verificado: 19/19 pruebas (6 de v0.8 + 13 nuevas: torneo con 2 y 3 borradores, empate → original, todo-roto → último, anclajes cruzados por firma, puntuador contra el gimnasio real), corrida completa en modo mock con torneo y examen reservado disparados, sellos byte a byte intactos.
+
 ### Estado del arte de las piezas
 
 Pieza por pieza, casi todo existe en algún paper: auto-reescritura validada contra benchmarks (Darwin Gödel Machine, Sakana AI), consolidación y sueño a nivel de pesos (SLEEP, Google Research), bibliotecas de habilidades (Voyager, Agent Skills), memoria persistente (Letta, Agent Zero), auto-crítica (Reflexion), motivación intrínseca (la literatura de curiosidad de Schmidhuber).

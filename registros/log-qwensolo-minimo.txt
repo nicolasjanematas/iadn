@@ -1,0 +1,99 @@
+PS C:\Users\<usuario>\Desktop\IADN> .\.venv-are\Scripts\python.exe -u experimento_qwen_solo.py --todas --estilo minimo 2>&1 | Tee-Object log-qwensolo-minimo.txt
+════════════════════════════════════════════════════════════
+  EXPERIMENTO DE CONTROL — qwen SOLO (sin REGLAS ni lecciones)
+════════════════════════════════════════════════════════════
+  mundo: archivos | estilo: minimo | problemas: 10
+
+[qwen-solo] problema 2001...
+  paso 1: / → SEÑALAR:doc102.txt
+[qwen-solo] ❌ 2001: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2002...
+  paso 1: / → SEÑALAR:doc552.txt
+[qwen-solo] ❌ 2002: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2003...
+  paso 1: / → SEÑALAR:doc125.txt
+[qwen-solo] ❌ 2003: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2004...
+  paso 1: / → SEÑALAR:doc209.txt
+[qwen-solo] ❌ 2004: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2005...
+  paso 1: / → SEÑALAR:doc132.txt
+[qwen-solo] ❌ 2005: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2006...
+  paso 1: / → SEÑALAR:doc128.txt
+[qwen-solo] ❌ 2006: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2007...
+  paso 1: / → SEÑALAR:doc660.txt
+[qwen-solo] ❌ 2007: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2008...
+  paso 1: / → SEÑALAR:doc143.txt
+[qwen-solo] ❌ 2008: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2009...
+  paso 1: / → SEÑALAR:doc482.txt
+[qwen-solo] ❌ 2009: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2010...
+  paso 1: / → SEÑALAR:doc116.txt
+[qwen-solo] ❌ 2010: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+────────────────────────────────────────────────────────────
+[qwen-solo] RESULTADO: 0/10 con estilo 'minimo' (la sombra con briefing completo: 0/32)
+[qwen-solo] Veredicto: el techo es la capacidad del modelo, con y sin andamiaje.
+PS C:\Users\<usuario>\Desktop\IADN> .\.venv-are\Scripts\python.exe -u experimento_qwen_solo.py --todas --estilo desnudo 2>&1 | Tee-Object log-qwensolo-desnudo.txt
+════════════════════════════════════════════════════════════
+  EXPERIMENTO DE CONTROL — qwen SOLO (sin REGLAS ni lecciones)
+════════════════════════════════════════════════════════════
+  mundo: archivos | estilo: desnudo | problemas: 10
+
+[qwen-solo] problema 2001...
+  paso 1: / → SEÑALAR:doc102.txt
+[qwen-solo] ❌ 2001: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2002...
+  paso 1: / → SEÑALAR:doc739.txt
+[qwen-solo] ❌ 2002: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2003...
+  paso 1: / → SEÑALAR:doc147.txt
+[qwen-solo] ❌ 2003: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2004...
+  paso 1: / → SEÑALAR:doc665.txt
+[qwen-solo] ❌ 2004: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2005...
+  paso 1: / → SEÑALAR:doc132.txt
+[qwen-solo] ❌ 2005: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2006...
+  paso 1: / → SEÑALAR:doc575.txt
+[qwen-solo] ❌ 2006: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2007...
+  paso 1: / → SEÑALAR:doc715.txt
+[qwen-solo] ❌ 2007: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2008...
+  paso 1: / → SEÑALAR:dir7
+[qwen-solo] ❌ 2008: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2009...
+  paso 1: / → SEÑALAR:doc482.txt
+[qwen-solo] ❌ 2009: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+[qwen-solo] problema 2010...
+  paso 1: / → SEÑALAR:doc412.txt
+[qwen-solo] ❌ 2010: atascado (5 pasos, etapa 0) — vuelve por 6ª vez a /: da vueltas en vez de probar caminos nuevos
+
+────────────────────────────────────────────────────────────
+[qwen-solo] RESULTADO: 0/10 con estilo 'desnudo' (la sombra con briefing completo: 0/32)
+[qwen-solo] Veredicto: el techo es la capacidad del modelo, con y sin andamiaje.
+PS C:\Users\<usuario>\Desktop\IADN>
