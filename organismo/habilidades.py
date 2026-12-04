@@ -11,6 +11,7 @@ import subprocess
 from collections import deque
 from pathlib import Path
 
+import config
 from harness import nucleo
 
 RUTA_BIBLIOTECA = Path(__file__).parent / "habilidades"
@@ -85,6 +86,26 @@ def con_memoria_de_trabajo(pol):
     return envuelta
 
 
+def con_organo(percibir, pol):
+    """v0.9 — ÓRGANO DE PERCEPCIÓN: la pareja percibir/política que el
+    CONSEJO escribe. El harness posee el dict `estado` (se vacía al
+    reiniciar 'pasos' a 0: cada episodio empieza con memoria limpia, como
+    una sesión de psicología experimental), inyecta una COPIA de la
+    observación y solo la observación aumentada llega a la política.
+    El organismo decide QUÉ recordar y CÓMO llamarlo; la jaula decide
+    que no haya memoria por ninguna otra vía."""
+    estado = {}
+
+    def envuelta(obs):
+        if obs.get("pasos", 0) == 0:   # episodio nuevo: memoria del harness
+            estado.clear()
+        obs_aum = percibir(dict(obs), estado)
+        if not isinstance(obs_aum, dict):
+            obs_aum = obs
+        return pol(obs_aum)
+    return envuelta
+
+
 def cargar_politica(ruta: Path, firma: str = None):
     """Carga una habilidad en su jaula: primero Pepito Grillo (mecánico),
     luego exec con builtins reducidos. Devuelve la función politica.
@@ -101,7 +122,16 @@ def cargar_politica(ruta: Path, firma: str = None):
     exec(compile(codigo, str(ruta), "exec"), namespace)
     pol = namespace["politica"]
     if firma == "mundo-archivos:v1":
-        return con_memoria_de_trabajo(pol)
+        # v0.9 — tres brazos del experimento de memoria (config):
+        #   A: ORGANOS=False, MEMORIA_MANUAL=False → política desnuda
+        #   B: ORGANOS=False, MEMORIA_MANUAL=True  → memoria del harness
+        #      v0.8 (comportamiento idéntico a v0.8.3)
+        #   C: ORGANOS=True, MEMORIA_MANUAL=False → memoria ESCRITA POR
+        #      EL CONSEJO (percibir+política, un solo artefacto).
+        if getattr(config, "ORGANOS", False):
+            return con_organo(namespace["percibir"], pol)
+        if getattr(config, "MEMORIA_MANUAL", True):
+            return con_memoria_de_trabajo(pol)
     return pol
 
 

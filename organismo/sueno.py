@@ -63,7 +63,8 @@ _ANCLAJES = {
     "mundo-archivos:v1": ("entrar", "subir", "señalar", "senal", "visitados",
                           "visitados_etapa", "archivos_vistos", "pista",
                           "etapa", "oculto", "archivo", "archivos",
-                          "directorio", "ruta", "pasos", "entrada"),
+                          "directorio", "ruta", "pasos", "entrada",
+                          "percibir", "obs_aumentada"),
 }
 # firma ausente o mixta (episodios de mundos distintos en el mismo sueño):
 # solo anclajes que existen en los dos mundos.

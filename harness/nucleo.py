@@ -16,6 +16,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import config
+
 RUTA_HARNESS = Path(__file__).parent
 RUTA_MEMORIA = RUTA_HARNESS.parent / "memoria"
 
@@ -99,10 +101,32 @@ def pepito_grillo(codigo: str):
         if isinstance(nodo, ast.While) and isinstance(nodo.test, ast.Constant) \
                 and nodo.test.value is True:
             motivos.append("while True prohibido (riesgo de bucle eterno)")
+        # v0.9 — MEMORIA CLANDESTINA: el estado entre pasos vive SOLO en
+        # el dict 'estado' que inyecta el harness (contrato de órganos) o
+        # en obs, que el mundo enriquece. Guardarlo en atributos de la
+        # propia función era "LEGAL pero prescindible": agujero de
+        # honestidad del experimento de memoria. Ahora es veto mecánico.
+        # Solo el ctx=Store importa: leer un atributo ajeno es Load y no
+        # se toca (los falsos positivos se quedan fuera de la jaula).
+        if isinstance(nodo, ast.Attribute) and isinstance(nodo.ctx, ast.Store):
+            raiz = nodo.value
+            while isinstance(raiz, ast.Attribute):
+                raiz = raiz.value
+            if isinstance(raiz, ast.Name) \
+                    and raiz.id in ("politica", "percibir"):
+                motivos.append(
+                    f"memoria clandestina: {raiz.id}.{nodo.attr} — el "
+                    "estado entre pasos vive en el dict 'estado' o en "
+                    "obs, jamás en atributos de función (v0.9)")
 
     # Debe definir exactamente lo que el mundo espera
     if "def politica(" not in codigo:
         motivos.append("falta la función `politica(obs)` que el mundo invoca")
+    # Contrato de órganos (v0.9): si el experimento está activo, el
+    # artefacto aporta la PAREJA percibir+política en un solo archivo.
+    if getattr(config, "ORGANOS", False) and "def percibir(" not in codigo:
+        motivos.append("falta la función `percibir(obs, estado)` "
+                       "(contrato de órganos v0.9)")
 
     return (len(motivos) == 0), sorted(set(motivos))
 
@@ -175,8 +199,10 @@ RUTA_SELLO = RUTA_HARNESS / "integridad.json"
 # las tres congeladas. El sello se extiende, nunca se sustituye: un archivo
 # nuevo se añade a la lista y se sella en cuanto se ve por primera vez;
 # uno EXISTENTE con huella distinta sigue siendo violación de línea roja.
+# v0.9: nucleo.py se congela también — la jaula se endurece ANTES de
+# duplicar la superficie de ejecución con los órganos de percepción.
 ARCHIVOS_CONGELADOS = ["bateria.py", "bateria_archivos.py", "gimnasio.py",
-                       "gimnasio2.py", "gimnasio3.py"]
+                       "gimnasio2.py", "gimnasio3.py", "nucleo.py"]
 
 
 def _sha256(ruta: Path) -> str:

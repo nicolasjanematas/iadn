@@ -32,6 +32,19 @@ INTENTOS_ENTRENAMIENTO = 6   # ciclos de ensayo-error del gimnasio (v0.5)
 # consejo clásico de 3 voces.
 CONSEJO_COMPLETO = True
 
+# Órganos de percepción (v0.9, EXPERIMENTO de memoria propia): con
+# ORGANOS=True el consejo escribe SU propia memoria de trabajo como
+# código (pareja percibir(obs, estado) + politica(obs) en un solo
+# artefacto; el dict estado lo posee el harness y se vacía por episodio).
+# ABLACIÓN (el techo 7/10 de la observación cruda es la hipótesis):
+#   brazo A: ORGANOS=False, MEMORIA_MANUAL=False → política desnuda
+#   brazo B: ORGANOS=False, MEMORIA_MANUAL=True  → memoria del harness
+#            v0.8 (comportamiento por defecto, idéntico a v0.8.3)
+#   brazo C: ORGANOS=True,  MEMORIA_MANUAL=False → memoria del consejo
+# Por defecto nada cambia: ORGANOS=False y MEMORIA_MANUAL=True.
+ORGANOS = False
+MEMORIA_MANUAL = True
+
 # Ritmo de la demo (segundos entre pasos renderizados)
 RETRASO_LENTO = 0.35    # camino lento: se ve al organismo pensar
 RETRASO_RAPIDO = 0.04   # camino rápido: habilidad validada, sin deliberar

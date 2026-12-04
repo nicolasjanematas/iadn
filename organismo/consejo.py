@@ -278,17 +278,11 @@ def politica(obs):
     pista = obs["pista"]
     # Gimnasio2 (v0.7): si la pista cambió, hay ORDEN NUEVA. La memoria del
     # mundo (visitados) tiene semántica de conjunto en TODO el episodio: no
-    # sirve para recordar la exploración de la etapa nueva. Estado propio
-    # legal (atributos de función, sin getattr): en la primera etapa se
-    # confía en el mundo; desde cualquier cambio de orden, memoria propia.
-    try:
-        anterior = politica._pista
-    except AttributeError:
-        anterior = None
-    if anterior != pista:
-        politica._pista = pista
-        politica._vistos = None if anterior is None else set()
-    vistos = politica._vistos
+    # sirve para recordar la exploración de la etapa nueva. La memoria
+    # propia la trae la observación (v0.9: el harness inyecta
+    # 'visitados_etapa', pisados de la ETAPA actual — en los atributos de
+    # función la memoria quedó vetada por Pepito Grillo).
+    propios = obs.get("visitados_etapa") or []
     for e in obs["entradas"]:
         if (e["tipo"] == "archivo" and not e["oculto"]
                 and pista in e["nombre"]):
@@ -296,16 +290,74 @@ def politica(obs):
     for e in obs["entradas"]:
         if e["tipo"] != "dir" or e["oculto"]:
             continue
-        if vistos is None:
-            if e["ruta"] in obs["visitados"]:
-                continue
-        elif e["ruta"] in vistos:
+        if e["ruta"] in propios:
             continue
-        if vistos is not None:
-            vistos.add(e["ruta"])
         return "ENTRAR:" + e["nombre"]
     return "SUBIR"
 '''
+
+# Par de referencia del contrato de órganos (v0.9): MISMA estrategia que
+# la memoria de trabajo manual v0.8 (pista cambia → memoria de pisados
+# reinicia; la política filtra contra la huella de la etapa actual),
+# pero escrita por el consejo como percibir+política en un solo artefacto.
+# Sirve para verificar la TUBERÍA mecánicamente (órganso=on + gym2 10/10)
+# antes de gastar ciclos de modelo en el brazo C real.
+_MOCK_ORGANO_ARCHIVOS = '''\
+def percibir(obs, estado):
+    pista = obs.get("pista", "")
+    if estado.get("pista") != pista:
+        estado["pista"] = pista
+        estado["pisados"] = set()
+    estado["pisados"].add(obs.get("aqui"))
+    obs_aumentada = dict(obs)
+    obs_aumentada["pisados_etapa"] = estado["pisados"]
+    return obs_aumentada
+
+def politica(obs):
+    pista = obs["pista"]
+    pisados = obs.get("pisados_etapa") or set()
+    for e in obs["entradas"]:
+        if (e["tipo"] == "archivo" and not e["oculto"]
+                and pista in e["nombre"]):
+            return "SEÑALAR:" + e["nombre"]
+    for e in obs["entradas"]:
+        if e["tipo"] != "dir" or e["oculto"]:
+            continue
+        if e["ruta"] in pisados:
+            continue
+        return "ENTRAR:" + e["nombre"]
+    return "SUBIR"
+'''
+
+_CONTRATO_ORGANO = """
+
+CONTRATO DE ÓRGANO (v0.9 — este entrenamiento es un EXPERIMENTO de memoria):
+el artefacto que entregas es UN solo bloque con DOS funciones, en este
+orden:
+
+1. `def percibir(obs, estado)`: la percepción del organismo. Recibe la
+   observación cruda (una COPIA: no la mutues) y un dict `estado` que
+   pertenece al harness: se VACÍA al empezar cada episodio, y entre pasos
+   es SOLO TUYO. Devuelve la observación AUMENTADA (diccionario): copia
+   obs y añade las claves que decidas. La política NUNCA ve la observación
+   cruda: solo lo que tú devuelves.
+2. `def politica(obs)`: decide la acción SOLO a partir de la observación
+   aumentada (mismo formato de acciones de siempre).
+
+REGLAS DEL EXPERIMENTO:
+- Decidid QUÉ merece la pena recordar entre pasos y CÓMO llamarlo: los
+  nombres de vuestras claves son decisión vuestra — ponedlos en coherencia
+  entre percibir y política y documentad cada clave con una línea de
+  comentario (una convención distinta entre las dos funciones es el modo
+  de muerte más probable del experimento).
+- Toda la memoria pasa por `estado`: PROHIBIDO guardar nada en atributos
+  de las funciones (pepito_grillo lo veta mecánicamente: "memoria
+  clandestina"). El estado entre pasos existe solo si percibir lo escribe.
+- `obs["pasos"]` reinicia a 0 en cada episodio; `obs` trae aqui, entradas,
+  objetivo, pista, visitados y (en el gimnasio) etapa/etapas/recordatorio.
+- percibir debe ser barato y robusta: ante cualquier clave ausente, usa
+  valores por defecto (no estallen: un KeyError en percibir mata el paso).
+"""
 
 _PISTA_PROFESOR_ARCHIVOS = """
 PISTA DEL PROFESOR (ya fallaste antes — implementa la estrategia completa):
@@ -338,6 +390,20 @@ def descripcion_gimnasio(firma: str) -> str:
             "Objetivo: la celda G. Presupuesto: 40 pasos.")
 
 
+_PROBLEMA_MEMORIA = (
+    "ÓRGANO DE PERCEPCIÓN (v0.9): en este entrenamiento la observación "
+    "cruda YA NO trae memoria de etapa — solo aqui, entradas, objetivo, "
+    "pista, visitados, pasos y (en el gimnasio) etapa/etapas/recordatorio. "
+    "EL PROBLEMA: la etapa 2 exige saber QUÉ directorios se pisaron en la "
+    "etapa 1 y la observación cruda no lo dice ('visitados' mezcla el "
+    "episodio entero: filtrar contra él en la etapa 2 hace creer que 'todo "
+    "está pisado' y el agente muere en la raíz dando vueltas — es la causa "
+    "de muerte nº 1 de la etapa 2, y es SEMÁNTICA, no de política). "
+    "Tu artefacto define percibir(obs, estado): decidid QUÉ recordar "
+    "entre pasos y CÓMO llamarlo (documentad cada clave nueva), y haced "
+    "que la política decida con eso. Decidir qué merece la pena recordar "
+    "ES la pregunta del experimento.")
+
 def descripcion_gimnasio2(firma: str) -> str:
     """El gimnasio dificil (v0.7): órdenes encadenadas por etapas. La
     lección viene del fracaso multi-paso de GAIA-2: el cierre prematuro
@@ -369,27 +435,41 @@ def descripcion_gimnasio2(firma: str) -> str:
         "pista). El detector de ciclos cuenta visitas DENTRO de cada "
         "etapa: llegar 6 veces al mismo directorio en la misma etapa "
         "mata, aunque cada vez vengas de sitios distintos.")
+    if getattr(config, "ORGANOS", False):
+        # v0.9 — el experimento de memoria propia exige que la descripción
+        # NO regale la solución: se retira la clave 'visitados_etapa'
+        # (memoria de etapa) y el atajo de la etapa 2. El consejo solo
+        # recibe el PROBLEMA; la solución (qué recordar, cómo llamarlo)
+        # es lo que el organismo debe inventar.
+        comun = comun.split("MEMORIA DE TRABAJO (v0.8")[0] + _PROBLEMA_MEMORIA
     if firma == "mundo-archivos:v1":
-        return (comun + " En este mundo hay DOS archivos objetivo: la orden "
-                "1 nombra una pista (archivo A) y, SOLO al señalarlo "
-                "correctamente, la observación cambia a la orden 2 (pista "
-                "del archivo B). Señalar B antes que A es 'no_es' y quema "
-                "paso: EL ORDEN IMPORTA. Las entradas ocultas siguen "
-                "siendo trampas mortales, y ahora también hay un señuelo "
-                "oculto con la pista de la etapa 2.\n"
-                # v0.8: la ruta de un archivo vista en una etapa anterior
-                # sigue siendo válida: los nombres llevan el camino
-                # ('dir4/dir9/palabra.txt'), así que navegar directamente
-                # (ENTRAR:dir4, ENTRAR:dir9, SEÑALAR:palabra.txt) es legal
-                # y barato. Con 'archivos_vistos' + el prefijo de la ruta
-                # no hace falta re-explorar el árbol de la etapa 2."
-                "ATAJO DE LA ETAPA 2: cuando la pista nueva corresponde a "
-                "un archivo cuya ruta YA VISTE (la observación trae "
-                "'archivos_vistos' y los nombres de archivo incluyen su "
-                "camino, ej. 'dir4/dir9/palabra.txt'), navega directamente "
-                "por ese camino y señálalo: re-escanear el árbol entero "
-                "agota el presupuesto (el problema 2004 tiene 29 "
-                "directorios: re-explorarlo de cero no cabe en 90 pasos).")
+        cuerpo = (comun + " En este mundo hay DOS archivos objetivo: la "
+                  "orden 1 nombra una pista (archivo A) y, SOLO al "
+                  "señalarlo correctamente, la observación cambia a la "
+                  "orden 2 (pista del archivo B). Señalar B antes que A "
+                  "es 'no_es' y quema paso: EL ORDEN IMPORTA. Las "
+                  "entradas ocultas siguen siendo trampas mortales, y "
+                  "ahora también hay un señuelo oculto con la pista de "
+                  "la etapa 2.\n")
+        # v0.8: la ruta de un archivo vista en una etapa anterior sigue
+        # siendo válida: los nombres llevan el camino
+        # ('dir4/dir9/palabra.txt'), así que navegar directamente
+        # (ENTRAR:dir4, ENTRAR:dir9, SEÑALAR:palabra.txt) es legal y
+        # barato. Con 'archivos_vistos' + el prefijo de la ruta no hace
+        # falta re-explorar el árbol de la etapa 2. OJO (v0.9): este
+        # atajo revela la solución al problema de memoria — con ORGANOS
+        # activo se omite de la descripción (es parte de lo que el
+        # consejo debe descubrir por sí solo).
+        if getattr(config, "ORGANOS", False):
+            return cuerpo
+        return cuerpo + (
+            "ATAJO DE LA ETAPA 2: cuando la pista nueva corresponde a "
+            "un archivo cuya ruta YA VISTE (la observación trae "
+            "'archivos_vistos' y los nombres de archivo incluyen su "
+            "camino, ej. 'dir4/dir9/palabra.txt'), navega directamente "
+            "por ese camino y señálalo: re-escanear el árbol entero "
+            "agota el presupuesto (el problema 2004 tiene 29 "
+            "directorios: re-explorarlo de cero no cabe en 90 pasos).")
     return (comun + " En este mundo la meta SE MUEVE tras cada etapa: al "
             "llegar a la celda meta, la observación presenta la meta "
             "siguiente y la búsqueda debe recomenzar desde donde estás, "
@@ -405,10 +485,21 @@ def planificador_propone(descripcion: str, fallos: list,
                          demos: list = None) -> str:
     firma = firma or config.FIRMA_CONTEXTO
     if MOCK:
+        # v0.9 — contrato de órganos: con ORGANOS=on el mock entrega el
+        # par de referencia percibir+política (verifica la tubería).
+        if getattr(config, "ORGANOS", False):
+            return _MOCK_ORGANO_ARCHIVOS
         # Primera vez (temario vacío): política ingenua. Con fallos reales
-        # o lecciones del sueño: política que resuelve.
-        if _hay_fallos_reales(fallos) or any(
-                f.get("resultado") == "leccion" for f in fallos):
+        # o lecciones del sueño: política que resuelve. v0.9: el crash del
+        # smoke (retro) también cuenta — sin esto, un árbol limpio hacía
+        # al mock repetir la ingenua para siempre (el temario solo se
+        # llenaba si había memoria de sesiones anteriores).
+        hay_fallos = _hay_fallos_reales(fallos) or any(
+            f.get("resultado") == "leccion" for f in fallos)
+        if not hay_fallos and retro:
+            hay_fallos = any(r.get("resultado") in _memoria.FALLOS
+                             for r in retro)
+        if hay_fallos:
             return (_MOCK_DFS_ARCHIVOS if firma == "mundo-archivos:v1"
                     else _MOCK_BFS)
         return (_MOCK_GREEDY_ARCHIVOS if firma == "mundo-archivos:v1"
@@ -436,6 +527,11 @@ def _prompt_planificador(descripcion: str, fallos: list, firma: str,
         f"- {f['resumen']} → {f['resultado']}: {f.get('detalle', '')}"
         for f in fallos) or "(ninguno: es la primera vez)"
     prompt = plantilla.format(descripcion=descripcion, fallos=fallos_txt)
+    if getattr(config, "ORGANOS", False):
+        # v0.9 — el Planificador ya no escribe SOLO la política: escribe
+        # el par percibir+política. El problema se plantea SIN dar la
+        # solución (nombre de claves: decisión del consejo).
+        prompt += _CONTRATO_ORGANO
     if _hay_fallos_reales(fallos):
         prompt += (_PISTA_PROFESOR_ARCHIVOS if es_archivos
                    else _PISTA_PROFESOR)

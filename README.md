@@ -1,3 +1,49 @@
+# IADN (EN summary)
+
+IADN is an open-source (AGPLv3) self-improving agent organism: instead of
+hand-written rules, the agent writes its own policies as auditable code,
+validates them in a gym, and keeps the winners. Spanish is the project's
+native language; full documentation below.
+
+**12th audit — memory ablation & QLoRA distillation (Dec 2026).**
+Three arms on a hard multi-stage gym (10 chained-order problems):
+A = naked policy, B = harness-provided working memory, C = memory the
+agent must write itself (organ: percibir+política).
+
+| Setup | gym score | Crossings | Exam |
+|---|---|---|---|
+| 7B base · A naked | 7/10 stable ×3 runs | 0 | n/a |
+| 7B base · B harness memory | 10/10 ×2 | ✅ | — |
+| 7B base · C organs | ceiling 7/10 | 0/6 | n/a |
+| full-14B council (C14+Crit14) | — | 5/6 | — |
+| iadn-coder:7b v1 · A-LoRA (n=1) | 0/10 in 10 cycles | 0 | examiner 0/12 ❌ |
+| iadn-coder:7b v1 · B-LoRA (n=1) | 10/10 cycle 1 | ✅ | gym3 10/10 ⚠️ |
+| iadn-coder:7b v1 · C-LoRA (n=1) | ceiling 7/10 | 0/1 live | examiner 3/3 ✅ |
+
+⚠️ B's 10/10 measures the harness memory, not the model.
+
+**Main result (negative, clean):** fine-tuning the 7B (QLoRA, dataset v3:
+5 organ-champion pairs, 9 steps) on the 14B's winning cycles did NOT
+transfer crossing capability — same ceiling (7/10), same zero crossings
+as the untrained base.
+
+**Secondary finding (verified):** outside its training format the LoRA
+regresses the model — naked arm drops from 7/10 (base, stable) to 0/10
+(fine-tuned). Harness exonerated: a hand-written 6-line naked control
+using obs["visitados"] scores 8/10 on the same gym, same code, same arm-A
+config; dominant failure is loop-until-cycle-detector, not exceptions.
+
+**What we do NOT show:** the external judge v0 is not evidence (it ran
+v0.8.3, where the harness memory wrap was unconditional); LoRA arms had
+the fine-tuned planner but 4 of 7 council voices were still an 8B
+(confound); n=1 live replica per LoRA arm; the three "exams" are
+different batteries and not comparable.
+
+**Try it:** `python main.py --mock` (full loop, no model), then
+`python main.py --mundo archivos --entrenar --dificil`.
+
+---
+
 # IADN
 
 ### El código genético de los agentes que aprenden
@@ -307,6 +353,23 @@ El experimento de control (consejo breve de 3 voces, 3 réplicas desde cero) cer
 
 Verificado: 21/21 pruebas (las 19 de v0.8.2 + contrato vivo sin crash + setdefault no pisa campos existentes), corrida mock completa, sellos byte a byte intactos.
 
+### v0.9 — órganos de percepción: que el consejo escriba SU propia memoria
+
+La pregunta de investigación que v0.8 dejó en el aire, ahora como experimento reproducible: **¿puede el consejo inventarse su propia memoria de trabajo?** Hasta hoy la memoria se la poníamos nosotros (la envoltura `visitados_etapa`/`archivos_vistos` del harness). Eso funcionaba, pero era nosotros recordando por él. v0.9 abre el tercer camino: la observación cruda, la memoria escrita por el organismo, y nada entre medias.
+
+- **El contrato del par percibir+política**. El artefacto que escribe el consejo es UN bloque con dos funciones: `percibir(obs, estado)` recibe una COPIA de la observación cruda y un dict `estado` que pertenece al harness — se vacía al empezar cada episodio (`pasos==0`), como una sesión de psicología experimental con memoria en blanco garantizada. Devuelve la observación aumentada. `politica(obs)` solo ve lo que percibir devuelve: decide sobre el mundo YA INTERPRETADO. Decidir qué merece la pena recordar y cómo llamarlo es la tarea. Las dos funciones se versionan, se vetan, compiten en el torneo y se degradan juntas: son un solo órgano, no dos piezas.
+- **Memoria clandestina = veto mecánico**. Hasta v0.8 guardar estado en atributos de la propia función era "LEGAL pero prescindible" — un agujero de honestidad: un órgano que se construye su memoria por la puerta falsa invalida el experimento (y el control de 3 voces mostró que la política lo usa en cuanto la necesita). Pepito Grillo ahora veta todo `Attribute` con escritura (`ctx=Store`) cuya raíz sea `politica` o `percibir`, siempre — la memoria entre pasos existe solo en `estado` o en la observación que el mundo enriquece. Solo el STORE se toca: leer un atributo es Load y queda fuera del veto (cero falsos positivos en las 34 pruebas).
+- **La jaula se congela antes de crecer** (ampliación de la tercera auditoría): `nucleo.py` pasa a ser el SEXTO archivo sellado. Se endurece la jaula ANTES de duplicar la superficie de ejecución: un percibir roto ejecuta en cada paso de cada episodio, así que el veto de la forma del código se sella igual que las baterías.
+- **La ablación, medida en el propio build** (tres brazos, un solo flag):
+  - **A — desnudo** (`ORGANOS=False, MEMORIA_MANUAL=False`): 2/10 en el gimnasio difícil. La muerte es exactamente la predicha por la auditoría v0.8: "atascado — vuelve por 6ª vez a dir12/dir67: da vueltas", en la etapa 2 o al volver a la raíz. Sin memoria de etapa, 'visitados' mezcla el episodio entero y el detector de ciclos mata a la mejor DFS. La causa de muerte nº 1 es semántica, no de política: **mide el techo de la observación cruda**.
+  - **B — memoria del harness v0.8** (por defecto: `ORGANOS=False, MEMORIA_MANUAL=True`): 10/10 en el ciclo 2 + **10/10 en el examen reservado**. v0.9 por defecto se comporta exactamente igual que v0.8.3 — el experimento es opt-in.
+  - **C — memoria del consejo** (`ORGANOS=True`): el par de referencia (misma estrategia que B, escrita como órgano) valida **10/10 en el primer ciclo + 10/10 en reservadas**. La tubería funciona: percibir inyectado en smoke, gimnasio, torneo, replay y examen por la misma `cargar_politica`. La pregunta abierta ya no es mecánica: es si el consejo con modelos locales DESCUBRE la clave `pisados_etapa` (o equivalente) cuando nadie se la nombra.
+- **Pureza del experimento**: con ORGANOS activo, la descripción del gimnasio deja de regalar la solución — desaparecen la clave `visitados_etapa`, `archivos_vistos` y el atajo de la etapa 2. El consejo solo recibe el PROBLEMA ("la etapa 2 exige saber qué se hizo en la 1; la observación cruda no lo dice; decidid qué recordar y cómo llamarlo"). Un filtro de test lo vigila: si la descripción menciona la solución con ORGANOS activo, la batería se pone roja. El modo de muerte más probable del brazo C ya tiene nombre y apellidos — desacuerdo de convención entre percibir y política (percibir escribe `pisados` y política lee `visitados`) — y el torneo de borradores v0.8.2 es exactamente la red para él: cada borrador del par se ejecuta entero, y un par descoordinado pierde contra uno coherente sin que ningún humano lo vea.
+- **Fix de camino encontrado en la verificación**: el consejo simulado (sin modelo) repetía la política ingenua para siempre en un árbol limpio — el crash del smoke llegaba como retroalimentación (`retro`) pero el mock solo miraba el temario (`fallos`). En las sesiones reales pasaba desapercibido porque la memoria N1 heredada de corridas anteriores llenaba el temario. Desde v0.9 el mock también avanza con el `retro` — y hay test de regresión.
+- **Resiliencia ante herencia ilegal (fix de la verificación en PC real)**: los brazos de la ablación pueden compartir carpeta — al activar ORGANOS con una habilidad validada heredada de v0.8 (sin `percibir`), Pepito la veta al cargarla y hasta v0.9 el entrenamiento se caía con un traceback. Ahora el veto queda transcrito en el acta ("la habilidad validada heredada no carga bajo el contrato actual: … Se empieza de cero") y el organismo deliberá de nuevo desde cero — mismo comportamiento en camino rápido, examen reservado y vida propia. Verificado reproduciendo el caso real: brazo C heredando la v2 del brazo B valida el par de órganos en el ciclo 1 con examen 10/10.
+
+Verificado: **35/35 pruebas** (las 21 de v0.8.3 + veto de memoria clandestina en política y en percibir, percibir obligatorio con órganos, reset de `estado` por episodio, no-mutación de la observación cruda, par de referencia 10/10 en gimnasio2, ablación A/B limpia, descripción sin solución, prompt con contrato, avance del mock por retro, herencia ilegal sin crash), las tres corridas mock de la ablación completas (A: 2/10 atascado; B: 10/10 + examen 10/10; C: 10/10 + examen 10/10 con `def percibir` en el artefacto validado), sellos byte a byte (sext archivo congelado: nucleo.py).
+
 ### Estado del arte de las piezas
 
 Pieza por pieza, casi todo existe en algún paper: auto-reescritura validada contra benchmarks (Darwin Gödel Machine, Sakana AI), consolidación y sueño a nivel de pesos (SLEEP, Google Research), bibliotecas de habilidades (Voyager, Agent Skills), memoria persistente (Letta, Agent Zero), auto-crítica (Reflexion), motivación intrínseca (la literatura de curiosidad de Schmidhuber).
@@ -319,6 +382,77 @@ Lo que no he encontrado publicado en ningún sitio:
 4. **Los neuromoduladores como variables de estado** con el dispensador de recompensas blindado y saciación anti-adicción.
 5. **El Lector Ajeno** y la conversión de puntos ciegos propios en leyes permanentes.
 6. **La Escuela con triple separación** alumno / profesor / examinador.
+
+## 12ª auditoría — memoria del harness, órganos y ajuste fino QLoRA (04-dic-2026)
+
+Tres brazos sobre el gimnasio2 (10 problemas con órdenes encadenadas):
+A = política desnuda, B = memoria de trabajo del harness (v0.8),
+C = memoria escrita por el consejo (órgano percibir+política).
+
+| Configuración | gimnasio2 | Cruces (10/10) | Examen (batería aparte) |
+|---|---|---|---|
+| 7B base · A desnudo | 7/10 estable (3 corridas desde cero, 01-dic) | 0 | no aplica |
+| 7B base · B memoria harness | 10/10 ×2 (política experta, v0.8) | ✅ | — |
+| 7B base · C órganos | techo 7/10 | 0/6 | no aplica |
+| consejo completo 14B (C14×3 + Crit14×3) | — | 5/6 | — |
+| iadn-coder:7b v1 · A-LoRA (04-dic, n=1) | 0/10 en 10 ciclos | 0 | examinador: 0/12 ❌ |
+| iadn-coder:7b v1 · B-LoRA (04-dic, n=1) | 10/10 ciclo 1 | ✅ | gimnasio3: 10/10 ⚠️ |
+| iadn-coder:7b v1 · C-LoRA (04-dic, n=1) | techo 7/10 | 0/1 en vivo | examinador: 3/3 ✅ |
+
+⚠️ El 10/10 de B mide la memoria del harness, no del modelo: la envoltura
+`con_memoria_de_trabajo` es del harness.
+
+### Resultado principal (negativo)
+Afinar el 7B (QLoRA) con los ciclos ganadores del 14B no transfirió la
+capacidad de cruzar: C-LoRA 0 cruces en vivo, techo 7/10 — idéntico al
+7B base (0 cruces, techo 7/10).
+
+### Resultado secundario: regresión fuera del formato de entrenamiento
+VERIFICADO el 04-dic por dos vías independientes: (a) el log del brazo A
+tiene como error dominante "atascado" (96/100) con políticas que devuelven
+None, sin KeyError ni NameError; (b) el harness queda exonerado — una
+política desnuda trivial que usa obs["visitados"] puntúa 8/10 en el mismo
+gimnasio, mismo código, misma configuración de brazo. El 7B base
+redescubría esa heurística solo (7/10 ×3 corridas); el afinado, en
+10 ciclos, ni se acercó (0/10). Hipótesis: captura de formato del ajuste
+(dataset = 5 campeones en formato órgano percibir+política).
+
+### Hallazgo de harness: memoria clandestina por aliasing
+La campeona Crit14-2 v3 escribe en el estado del harness a través de un
+objeto compartido que recibe dentro de la observación (el diccionario
+`visitados_etapa` sale de `estado` en `percibir` y `politica` lo muta).
+Pepito Grillo no lo detecta: no es un acceso directo, es una referencia.
+Cierre propuesto: el harness pasa a percibir/política una copia profunda
+de la observación y nunca deja escapar objetos de `estado` dentro de ella.
+
+### Lo que esta tabla NO dice
+- El juez externo v0 no es evidencia: clonaba IADN v0.8.3, donde toda
+  política del mundo de archivos se envuelve con la memoria del harness;
+  su "3/5 con 10/10" no mide nada del modelo afinado. No usar ese número.
+- Confound de voces: en los brazos LoRA el Planificador era iadn-coder:7b
+  pero 4 de 7 voces seguían siendo qwen3:8b; C14/Crit14 usaban consejo
+  completo 14B. Comparación no cerrada a nivel de consejo.
+- n=1 réplica en vivo por brazo LoRA (10 ciclos). Los base son corridas
+  del 01-dic. Es un negativo, no una medida fina.
+- Los exámenes son baterías distintas (gimnasio3 reservado para quien
+  cruza; examinador en mundo real para A/C) y no son comparables.
+
+### Lecciones consolidadas
+1. El techo era la memoria (7B base: A 7/10 vs B 10/10).
+2. Inventar la memoria (órganos) requirió 14B: 7B 0/6; 14B 5/6.
+3. En estas condiciones (dataset v3: 5 pares de campeones, 9 pasos QLoRA,
+   n=1 en vivo) el ajuste fino NO transfirió la capacidad de cruzar. Con
+   un dataset mayor, más pasos o destilación del razonamiento (no solo
+   del código final) el resultado podría cambiar: esta puerta queda abierta.
+4. El LoRA capturó el formato de entrenamiento y degrada al modelo fuera
+   de él (7/10 → 0/10 en el brazo desnudo, verificación arriba).
+
+### Siguiente
+- [x] Verificar la causa del 0/10 de A (log + control de harness).
+- [ ] C-LoRA v2: dataset mayor y limpio, base Instruct, 3 réplicas en
+      vivo, control few-shot.
+- [ ] Cerrar el aliasing en el harness (copia profunda + test de regresión).
+- [ ] Push v0.9 (sin logs ni memoria/*.jsonl) + publicación.
 
 ## Cómo contribuir
 

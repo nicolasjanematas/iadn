@@ -240,6 +240,22 @@ def camino_lento(registro, dispensador, mundo=None):
     return False
 
 
+def _politica_validada_o_nada(ruta, firma, registro):
+    """v0.9: la habilidad validada HEREDADA puede ser ilegal bajo el
+    contrato actual (p. ej. sin `percibir` con ORGANOS activo, o con
+    memoria clandestina vetada desde v0.9). El veto manda — pero el
+    organismo se recupera: se empieza de cero en vez de caerse con un
+    traceback (encontrado en la verificación real: brazos de la ablación
+    que heredaban la habilidad validada del brazo anterior)."""
+    try:
+        return habilidades.cargar_politica(ruta, firma=firma)
+    except nucleo.ViolacionLineaRoja as e:
+        registro.escribe("pepito-grillo",
+                         "⛔ la habilidad validada heredada no carga bajo "
+                         f"el contrato actual: {e}. Se empieza de cero.")
+        return None
+
+
 def camino_rapido(registro, semilla=None, firma=None):
     """La situación es conocida: ninguna variable crítica cambió.
     No hace falta pensar: ejecuta la habilidad validada."""
@@ -250,7 +266,9 @@ def camino_rapido(registro, semilla=None, firma=None):
         registro.escribe("harness", "no hay habilidad validada todavía.")
         return False
     registro.escribe("harness", f"habilidad validada encontrada: {ruta.name}")
-    politica = habilidades.cargar_politica(ruta, firma=firma)
+    politica = _politica_validada_o_nada(ruta, firma, registro)
+    if politica is None:
+        return False
     if firma == "mundo-archivos:v1":
         mundo = archivos.arbol_aleatorio(
             semilla if semilla is not None else random.randint(1000, 999999),
@@ -377,6 +395,8 @@ def entrenar(registro, dispensador, firma, ciclos=None, dificil=False,
         registro.escribe("harness", f"punto de partida: habilidad validada "
                          f"{ruta.name}. El gimnasio dirá si generaliza de "
                          "verdad o solo memorizó el aula.")
+        if _politica_validada_o_nada(ruta, firma, registro) is None:
+            ruta = None
 
     for ciclo in range(1, ciclos + 1):
         if ruta is None:
@@ -645,7 +665,11 @@ def examen_reservado(registro, firma, ruta=None):
     registro.escribe("harness", "el gimnasio3 usa mecánica IDÉNTICA al "
                      "gimnasio difícil con semillas que el organismo jamás "
                      "ha visto: aquí se mide generalización, no memoria.")
-    politica = habilidades.cargar_politica(ruta, firma=firma)
+    politica = _politica_validada_o_nada(ruta, firma, registro)
+    if politica is None:
+        registro.escribe("examinador", "no se puede examinar: la habilidad "
+                         "validada no es legal bajo el contrato actual.")
+        return None
     puntos, total, informes = gimnasio3.entrenar(politica, firma)
     for inf in informes:
         if not inf["ok"]:
@@ -698,7 +722,11 @@ def ciclo_vital(registro, dispensador, max_episodios=10, firma=None):
                 if ruta:
                     registro.escribe("harness", f"episodio {n}: mundo "
                                      "inédito, camino rápido (sin deliberar).")
-                    politica = habilidades.cargar_politica(ruta, firma=firma)
+                    politica = _politica_validada_o_nada(ruta, firma,
+                                                         registro)
+                    if politica is None:
+                        ruta = None
+                if ruta:
                     resultado, detalle, _ = ejecutar(mundo, politica,
                                                      config.RETRASO_RAPIDO,
                                                      registro)

@@ -84,6 +84,21 @@ def _cargar(codigo, firma=FIRMA):
         tmp.unlink(missing_ok=True)
 
 
+def _cargar_referencia(codigo, firma=FIRMA):
+    """Carga la referencia humana del techo SIN pasar por Pepito Grillo.
+
+    La jaula gobierna las habilidades que el ORGANISMO escribe; el listón
+    humano (politica_experta_v2) queda fuera a propósito: usa memoria en
+    atributos, canal que v0.9 vetó para el organismo ("memoria
+    clandestina"). Mantenerla ejecutable mide el techo con libertad de
+    estado total, que es exactamente lo que el brazo C persigue por vías
+    declaradas (percibir/estado)."""
+    namespace = {"__builtins__": habilidades.BUILTINS_SEGUROS,
+                 "deque": habilidades.deque}
+    exec(compile(codigo, "<referencia-humana>", "exec"), namespace)
+    return habilidades.con_memoria_de_trabajo(namespace["politica"])
+
+
 def test_fuga_ast_vetada():
     ok, motivos = nucleo.pepito_grillo(POC_FUGA)
     assert not ok, "el PoC de la auditoría DEBERÍA estar vetado"
@@ -139,9 +154,10 @@ def test_dfs_exhaustiva_muere_por_detector():
 
 def test_politica_experta_10_10_dos_veces():
     from experimentos.politica_experta_v2 import POLITICA_EXPERTA
-    pol = _cargar(POLITICA_EXPERTA)
+    pol = _cargar_referencia(POLITICA_EXPERTA)
     puntos1, total, _ = gimnasio2.entrenar(pol, FIRMA)
-    puntos2, _, _ = gimnasio2.entrenar(_cargar(POLITICA_EXPERTA), FIRMA)
+    puntos2, _, _ = gimnasio2.entrenar(_cargar_referencia(POLITICA_EXPERTA),
+                                       FIRMA)
     assert (puntos1, puntos2) == (total, total), (puntos1, puntos2)
 
 
@@ -153,8 +169,8 @@ def test_gimnasio3_reservado():
     assert all(s >= 3001 for s in gimnasio3.SEMILLAS)
     assert not set(gimnasio3.SEMILLAS) & set(gimnasio2.SEMILLAS)
     from experimentos.politica_experta_v2 import POLITICA_EXPERTA
-    puntos, total, informes = gimnasio3.entrenar(_cargar(POLITICA_EXPERTA),
-                                                 FIRMA)
+    puntos, total, informes = gimnasio3.entrenar(
+        _cargar_referencia(POLITICA_EXPERTA), FIRMA)
     assert puntos == total, f"experta en reservadas {puntos}/{total}"
     assert max(i["pasos"] for i in informes) < 90
 
