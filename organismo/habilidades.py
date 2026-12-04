@@ -6,6 +6,7 @@ En v0.1: el planificador la escribe, Pepito Grillo la revisa,
 la batería congelada la valida, y Git la versiona.
 """
 
+import copy
 import json
 import subprocess
 from collections import deque
@@ -99,7 +100,7 @@ def con_organo(percibir, pol):
     def envuelta(obs):
         if obs.get("pasos", 0) == 0:   # episodio nuevo: memoria del harness
             estado.clear()
-        obs_aum = percibir(dict(obs), estado)
+        obs_aum = percibir(copy.deepcopy(obs), estado)
         if not isinstance(obs_aum, dict):
             obs_aum = obs
         return pol(obs_aum)

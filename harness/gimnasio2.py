@@ -25,6 +25,7 @@ Mecánica (la física de los mundos NO cambia; el gimnasio orquesta):
     re-selle.
 """
 
+import copy
 import random
 from pathlib import Path
 
@@ -171,7 +172,7 @@ def _ejecutar(firma, semilla, politica):
                     "queda una orden más después de esta: al cumplirla, "
                     "lee la observación de nuevo y CONTINÚA")
             try:
-                accion = politica(obs)
+                accion = politica(copy.deepcopy(obs))
             except Exception as e:
                 return _informe(False, "error", mundo.pasos,
                                 f"excepción en la habilidad: {e}",

@@ -15,6 +15,7 @@ pasos alternados ya no quema el presupuesto entero.
     y el harness se negará a validar hasta que un humano re-selle.
 """
 
+import copy
 from harness import nucleo
 from mundo import archivos
 from mundo.rejilla import Mundo
@@ -79,7 +80,7 @@ def _ejecutar(firma, semilla, politica):
         while mundo.fin is None and mundo.pasos < PASOS_MAX:
             obs = mundo.observacion()
             try:
-                accion = politica(obs)
+                accion = politica(copy.deepcopy(obs))
             except Exception as e:
                 return _informe(False, "error", mundo.pasos,
                                 f"excepción en la habilidad: {e}",
