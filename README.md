@@ -1,4 +1,5 @@
 # IADN (EN summary)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24830485.svg)](https://doi.org/10.5281/zenodo.24830485)
 
 IADN is an open-source (AGPLv3) self-improving agent organism: instead of
 hand-written rules, the agent writes its own policies as auditable code,
