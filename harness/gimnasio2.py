@@ -129,6 +129,12 @@ def _fabricar_archivos(semilla):
     dirs = [d for d in mundo.raiz.rglob("*") if d.is_dir()
             and not any(p.startswith(".")
                         for p in d.parts[len(mundo.raiz.parts):])]
+    # v0.9.3: ordenar antes de elegir (rglob enumera en orden nativo
+    # del SO): sin esto el objetivo de la etapa 2 cae en directorios
+    # distintos segun plataforma y el gym no es reproducible
+    # cross-platform (misma leccion que arbol_aleatorio, hallada al
+    # diagnosticar 9/10 Linux vs 10/10 Windows con codigo identico).
+    dirs = sorted(dirs, key=lambda d: d.parts[len(mundo.raiz.parts):])
     padre = rng.choice(dirs)
     (padre / nombre_b).write_text("OBJETIVO-ETAPA-2")
     ruta_b = padre.parts[len(mundo.raiz.parts):] + (nombre_b,)

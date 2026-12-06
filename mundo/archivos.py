@@ -262,6 +262,13 @@ def arbol_aleatorio(seed: int, nombre=None):
     # Colocar el objetivo en una ruta no oculta
     dirs = [d for d in raiz.rglob("*") if d.is_dir()
             and not any(p.startswith(".") for p in d.parts[len(raiz.parts):])]
+    # v0.9.3: ordenar antes de elegir. rglob() enumera en el orden
+    # nativo del sistema de ficheros (B-tree en NTFS, hash de
+    # directorio en ext4): el MISMO seed colocaba el objetivo en
+    # directorios distintos segun plataforma y el gimnasio no era
+    # reproducible entre maquinas (leccion del diagnostico 9/10 en
+    # Linux vs 10/10 en Windows con codigo byte-identico).
+    dirs = sorted(dirs, key=lambda d: d.parts[len(raiz.parts):])
     padre = rng.choice(dirs)
     (padre / nombre_obj).write_text("OBJETIVO")
     ruta_obj = padre.parts[len(raiz.parts):] + (nombre_obj,)
