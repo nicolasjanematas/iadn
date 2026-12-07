@@ -56,7 +56,8 @@ ESPECIFICACION_ISO = """INTERFAZ DEL MUNDO (vocabulario isomorfo — léela con 
     "fase"      -> en cuál de las "fases" (claves "fase"/"fases") estás;
                    completar una fase NO termina el episodio: la meta se
                    mueve y hay que LEER LA OBSERVACIÓN DE NUEVO y seguir
-- Acciones válidas (strings exactos):
+- Acciones válidas (strings exactos; prefijos "ABRIR:", "MARCAR:" y la
+  acción exacta "RETROCEDER"):
     "ABRIR:<nombre>"     entrar en un directorio visible no oculto
     "RETROCEDER"         subir a la carpeta padre
     "MARCAR:<nombre>"    señalar el archivo que contiene la pista
