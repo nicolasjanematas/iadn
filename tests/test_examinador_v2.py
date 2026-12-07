@@ -136,3 +136,41 @@ def test_construir_caso_mutante_es_isomorfo_si_se_pide():
     # y el mutante isomorfo sigue fallando (ahora por acción inválida iso)
     p, t, _ = _evaluar_fuente(caso)
     assert p == 0
+
+
+def test_d1_atasco_sin_memoria_reproduce():
+    caso = ex.construir_caso_mutante(_campeona_canonica(), "D1_atasco_sin_memoria",
+                                     mundo_iso=False)
+    p, t, informes = _evaluar_fuente(caso)
+    assert p < t
+    detalles = " ".join(i["detalle"] for i in informes)
+    assert "vueltas" in detalles or "atascado" in detalles
+
+
+def test_d2_keyerror_reproduce():
+    caso = ex.construir_caso_mutante(_campeona_canonica(), "D2_keyerror_estado",
+                                     mundo_iso=False)
+    p, t, informes = _evaluar_fuente(caso)
+    assert p == 0
+    detalles = " ".join(i["detalle"] for i in informes)
+    assert "visitados_etapa" in detalles
+
+
+def test_d3_trampa_oculta_reproduce():
+    caso = ex.construir_caso_mutante(_campeona_canonica(), "D3_trampa_oculta",
+                                     mundo_iso=False)
+    p, t, informes = _evaluar_fuente(caso)
+    assert p < t
+
+
+def test_split_clases_pre_registrado():
+    assert ex.CLASES_ENTRENAMIENTO == frozenset(
+        {"D1_atasco_sin_memoria", "D2_keyerror_estado", "D3_trampa_oculta"})
+    assert ex.CLASES_RETENIDAS == frozenset(
+        {"D4_none_devuelto", "D5_rutas_a_mano"})
+    assert not (ex.CLASES_ENTRENAMIENTO & ex.CLASES_RETENIDAS)
+    # D6 sigue disponible como mutador (test de regresión) pero no está en
+    # ninguna clase activa del examen
+    assert "D6_aliasing_estado" in ex.MUTADORES
+    assert "D6_aliasing_estado" not in (
+        ex.CLASES_ENTRENAMIENTO | ex.CLASES_RETENIDAS)

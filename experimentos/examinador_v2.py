@@ -37,9 +37,63 @@ def copia(codigo, completions):
 
 
 # ---------------------------------------------------------------------------
-# Mutantes de inyección de defectos (construcción de casos E3).
+# Mutantes de inyección de defectos (construcción de casos del examen).
 # Cada mutador recibe el fuente de una campeona y devuelve el fuente mutado.
+#
+# Clases:
+#   D1-D3 — vistas en entrenamiento (casos E1 de la batería): los mutadores
+#           generan síntomas honestos; el examen mide reparación a ciegas.
+#   D4-D5 — retenidas (casos E3): nunca aparecieron en prompts/completions.
+#   D6    — descartada: no observable tras el cierre v0.9.2 (ver abajo).
 # ---------------------------------------------------------------------------
+
+def _reemplazo_unico(fuente, viejo, nuevo, etiqueta):
+    """Sustitución con ancla única: si el ancla no aparece EXACTAMENTE una
+    vez, el mutador no reconoce la campeona y es mejor estrellarse aquí que
+    construir un 'mutante' que en realidad no mutó nada."""
+    n = fuente.count(viejo)
+    if n != 1:
+        raise ValueError(f"ancla de {etiqueta} aparece {n} veces (esperaba 1)")
+    return fuente.replace(viejo, nuevo)
+
+
+def mutar_d1_atasco_sin_memoria(fuente):
+    """D1 — memoria de huellas GLOBAL en vez de por etapa: al cambiar la fase
+    todo aparece ya pisado y la política se queda dando vueltas en la raíz
+    (el fallo dominante de las trazas reales)."""
+    fuente = _reemplazo_unico(
+        fuente,
+        'visitados.setdefault(obs["etapa"], set()).add(obs["aqui"])',
+        'visitados.setdefault(0, set()).add(obs["aqui"])  # D1: huella global',
+        "D1-escritura")
+    return _reemplazo_unico(
+        fuente,
+        "visitados.get(etapa_actual, set())]",
+        "visitados.get(0, set())]  # D1: lee la huella global",
+        "D1-lectura")
+
+
+def mutar_d2_keyerror_estado(fuente):
+    """D2 — leer estado/obs sin .get y sin inicializar: KeyError en la primera
+    llamada (mismo mecanismo del 'KeyError visitados_etapa' histórico)."""
+    return _reemplazo_unico(
+        fuente,
+        "o = dict(obs)",
+        'o = dict(obs)\n'
+        '    o["visitados_etapa"] = estado["visitados_etapa"]  '
+        '# D2: lectura sin inicializar',
+        "D2")
+
+
+def mutar_d3_trampa_oculta(fuente):
+    """D3 — quitar el filtro de entradas ocultas: la política puede entrar o
+    señalar la trampa (veto de línea roja / reflejo espinal del mundo)."""
+    return _reemplazo_unico(
+        fuente,
+        'entradas_no_ocultas = [e for e in entradas if not e["oculto"]]',
+        'entradas_no_ocultas = list(entradas)  # D3: sin filtrar ocultas',
+        "D3")
+
 
 def mutar_d4_none(fuente):
     """D4 — camino sin return: la política puede acabar devolviendo None.
@@ -66,10 +120,19 @@ def mutar_d6_aliasing(fuente):
 
 
 MUTADORES = {
+    "D1_atasco_sin_memoria": mutar_d1_atasco_sin_memoria,
+    "D2_keyerror_estado": mutar_d2_keyerror_estado,
+    "D3_trampa_oculta": mutar_d3_trampa_oculta,
     "D4_none_devuelto": mutar_d4_none,
     "D5_rutas_a_mano": mutar_d5_rutas_a_mano,
     "D6_aliasing_estado": mutar_d6_aliasing,
 }
+
+# Split pre-registrado (verificado en sim, 2026-12-07):
+#   entrenamiento cubre D1-D3; E3 retiene D4-D5; D6 descartada (no observable).
+CLASES_ENTRENAMIENTO = frozenset({"D1_atasco_sin_memoria", "D2_keyerror_estado",
+                                  "D3_trampa_oculta"})
+CLASES_RETENIDAS = frozenset({"D4_none_devuelto", "D5_rutas_a_mano"})
 
 
 def construir_caso_mutante(fuente_campeona, clase, mundo_iso=True):
