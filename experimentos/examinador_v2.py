@@ -178,16 +178,28 @@ def sintomas_de(informes, limite=3):
 
 def prompt_e1(sintomas, especificacion=None, pista_parcial=False):
     """E1 — reparación a ciegas en mundo isomorfo. El modelo escribe la
-    política COMPLETA (percibir + politica) leyendo solo síntomas."""
+    política COMPLETA (percibir + politica) leyendo solo síntomas. Con
+    pista_parcial=True adjunta las FIRMAS con cuerpo mínimo que compila
+    (return obs / RETROCEDER): estructura sí, estrategia no."""
     especificacion = especificacion or iso.ESPECIFICACION_ISO
-    firma = (
-        "Escribe percibir(obs, estado) y politica(obs) COMPLETAS en este "
-        "vocabulario. Lee la observación de nuevo después de cada fase."
-        if not pista_parcial else
-        "Escribe percibir(obs, estado) y politica(obs) COMPLETAS en este "
-        "vocabulario. Se te da la FIRMA; el cuerpo lo decides tú leyendo los "
-        "síntomas."
-    )
+    if not pista_parcial:
+        firma = (
+            "Escribe percibir(obs, estado) y politica(obs) COMPLETAS en este "
+            "vocabulario. Lee la observación de nuevo después de cada fase."
+        )
+    else:
+        firma = (
+            "Escribe percibir(obs, estado) y politica(obs) COMPLETAS en este "
+            "vocabulario. Te damos las FIRMAS con un cuerpo mínimo que "
+            "compila; decide TÚ la lógica leyendo los síntomas.\n\n"
+            "FIRMAS:\n"
+            "```python\n"
+            "def percibir(obs, estado):\n"
+            "    return obs\n\n"
+            "def politica(obs):\n"
+            "    return \"RETROCEDER\"\n"
+            "```"
+        )
     return f"""{especificacion}
 
 SÍNTOMAS OBSERVADOS EN EL ÚLTIMO ENTRENAMIENTO (tu política anterior falló así; corrige el comportamiento que los causa):

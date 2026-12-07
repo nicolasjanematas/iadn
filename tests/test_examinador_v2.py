@@ -74,6 +74,15 @@ def test_parafrasis_genuina_pasa():
     assert ok
 
 
+def test_pista_parcial_incluye_firmas_reales():
+    s = "- problema 3001: atascado — da vueltas"
+    p = ex.prompt_e1(s, pista_parcial=True)
+    assert "def percibir(obs, estado):" in p
+    assert "def politica(obs):" in p
+    p_sin = ex.prompt_e1(s, pista_parcial=False)
+    assert "def percibir(obs, estado):" not in p_sin
+
+
 # ------------------------------------------------------- reproducción (E3)
 
 import tempfile
