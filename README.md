@@ -19,7 +19,7 @@ agent must write itself (organ: percibir+política).
 | full-14B council (C14+Crit14) | — | 5/6 | — |
 | iadn-coder:7b v1 · A-LoRA (n=1) | 0/10 in 10 cycles | 0 | examiner 0/12 ❌ |
 | iadn-coder:7b v1 · B-LoRA (n=1) | 10/10 cycle 1 | ✅ | gym3 10/10 ⚠️ |
-| iadn-coder:7b v1 · C-LoRA (n=1) | ceiling 7/10 | 0/1 live | examiner 3/3 ✅ |
+| iadn-coder:7b v1 · C-LoRA (n=1) | ceiling 7/10 | 0/1 live | n/a (v0 judge not evidence) |
 
 ⚠️ B's 10/10 measures the harness memory, not the model.
 
@@ -39,6 +39,23 @@ v0.8.3, where the harness memory wrap was unconditional); LoRA arms had
 the fine-tuned planner but 4 of 7 council voices were still an 8B
 (confound); n=1 live replica per LoRA arm; the three "exams" are
 different batteries and not comparable.
+
+**13th audit — capability vs memorization exam (Dec 2026).** The exam was
+redesigned so recitation can't score: the gym's vocabulary is renamed
+(visitados→huellas, ENTRAR→ABRIR…), 5 defect classes are injected
+mechanically into a known-good policy, and the verdict criteria were
+pre-registered in writing before running anything.
+
+**Verdict (mechanical, pre-registered): INDETERMINATE** — the blind
+isomorphic world is above the 7B's ceiling at this inference budget:
+nobody repairs blind (0/5 samples in 6/6 cases, not even base with
+partial hints). **Memorization: rejected** (copy <0.28 vs 0.9 threshold,
+both replicas, clean attribution). With the defective code visible, the
+adapter repairs the D2 class 10/10 greedy + 4/5 samples — by retrieving
+the nearest training completion and renaming it into the new vocabulary
+(copy 0.894); the 1-shot base converges to the same solution line by
+line. No negative transfer vs base. Replicated score-for-score in an
+independent session; full table and persisted generated code in the repo.
 
 **Try it:** `python main.py --mock` (full loop, no model), then
 `python main.py --mundo archivos --entrenar --dificil`.
@@ -454,6 +471,88 @@ de la observación y nunca deja escapar objetos de `estado` dentro de ella.
       vivo, control few-shot.
 - [ ] Cerrar el aliasing en el harness (copia profunda + test de regresión).
 - [ ] Push v0.9 (sin logs ni memoria/*.jsonl) + publicación.
+
+## 13ª auditoría — examen v2.1: ¿capacidad o memorización? (08-dic-2026)
+
+La pregunta que la 12ª auditoría dejó abierta: el C-LoRA v2 (dataset v4, base
+Instruct, 2 réplicas rep2/rep3) ¿repara porque entendió el mundo o porque
+recitó lo visto en entrenamiento? Para responder sin engañarnos rediseñamos el
+examen (`examinador_v2` + `adaptador_isomorfo`, ambos en `experimentos/`):
+
+- **Mundo isomórfico**: el mismo gimnasio con el vocabulario renombrado
+  (`visitados→huellas`, `entradas→contenido`, `etapa→fase`,
+  `ENTRAR→ABRIR`, `SUBIR→RETROCEDER`, `SEÑALAR→MARCAR`). La campeona
+  canónica queda en 0/10 dentro; traducida a isomorfo, 10/10. Si el modelo
+  repara aquí, la solución no puede ser recitación literal.
+- **Mutadores mecánicos**: 5 clases de defecto inyectadas en la campeona
+  (atasco sin memoria por etapa, KeyError de estado, trampa oculta,
+  `None` devuelto, rutas a mano). Sintomas reales del gimnasio, no trucos
+  de prompt.
+- **Veredicto mecánico pre-registrado**: criterios fijados por escrito
+  *antes* de ejecutar (CAPACIDAD → MEMORIZACIÓN → TRANSFERENCIA NEGATIVA →
+  SATURACIÓN → INDETERMINADO), con enmienda pre-ejecución anotada. Nadie
+  los ajustó a posteriori.
+- **Tres formatos**: E1 = defectos de clases vistas, a ciegas; E2 = código
+  defectuoso visible (etiquetado, nunca evidencia de capacidad); E3 =
+  clases retenidas del entrenamiento, a ciegas.
+
+### Resultados (1 greedy + 5 muestras por caso; T4 4-bit; cero entrenamiento)
+
+| Brazo | E1 ciego (6 casos) | E3 ciego (2) | E2 visible (2) |
+|---|---|---|---|
+| ft-rep2 | 0/10 en todo, copia 0,08–0,17 | 0/10 | D2 10/10 (4/5 muestras, copia 0,894) · D5 2/10 |
+| ft-rep3 | 0/10 en todo, copia 0,05–0,23 | 0/10 | D2 muestras 4/5 · D5 2/10 |
+| base-0shot | 0/10 en todo, copia 0,12–0,23 | 0/10 | D2 muestras 3/5 · D5 2/10 |
+| base-1shot | vetado (sin `percibir(obs, estado)`) ×8 | — | D2 10/10 (4/5 muestras, copia 0,889) · D5 2/10 |
+| base-pp (firmas de stubs) | 0/10 en los 6, copia 0,12–0,21 | — | — |
+
+### Veredicto mecánico
+
+> **INDETERMINADO: SATURACIÓN de pista-parcial (0/5 en 6/6).** El mundo
+> isomorfo queda por encima del techo del 7B a este presupuesto de
+> inferencia. MEMORIZACIÓN descartada (copia < 0,28 en todos los brazos y
+> réplicas; umbral 0,9). TRANSFERENCIA NEGATIVA: 0 casos.
+
+### Lo que dicen los diffs del código (persistido en el JSON de resultados)
+
+La reparación E2-D2 de ft-rep2 es el completado de entrenamiento más
+cercano **con el renombramiento isomorfo aplicado** — recupera el patrón
+conocido y lo traduce al vocabulario nuevo (incluido un fósil divertido:
+conserva la variable `etapa_actual`). base-1shot converge a la misma
+solución, casi línea por línea. Es decir: con el código delante, el
+modelo **recupera y renombra**; a ciegas, no sintetiza. D5 (reparar el
+loop de exploración) se queda en 2/10 incluso visible, en los cuatro
+brazos.
+
+### Reproducibilidad
+
+Corrida de recuperación en sesión independiente (mismo notebook, mismo
+commit del repo): las 8 filas E2 salieron **idénticas cifra por cifra**. El
+instrumento completo (casos, prompts, semillas, código generado) está en el
+JSON de resultados; el notebook de la batería corre tal cual en Kaggle con
+el repo público y los adapters.
+
+### Lecciones consolidadas (nuevas)
+
+1. Medir memorización exige un mundo con vocabulario nuevo: sin isomorfía,
+  una alta similitud textual es ambigua.
+2. Pre-registrar el veredicto antes de ejecutar cambia la conversación:
+  nadie negocia con los números después.
+3. La saturación es un resultado legítimo: "este examen no distingue a
+  este modelo a este presupuesto" es información, no un fallo del diseño.
+4. Con código visible la reparación es recuperación + renombramiento, no
+  síntesis ciega — en el 7B a este presupuesto.
+5. Bug de instrumental encontrado y corregido en ruta: cargar varios
+  adapters con peft sobre el mismo objeto base los apila (`del` no basta).
+  Cada brazo ft carga una base nueva. Anuló la atribución del piloto;
+  la batería limpia la reemplaza.
+
+### Siguiente
+
+- [x] Batería examen v2.1 con veredicto pre-registrado (esta auditoría).
+- [ ] Mundo 2 (Gimnasio de Deriva): transferencia entre mundos.
+- [ ] IADN-Bench: dataset de exámenes versionado + preprint con el método.
+- [ ] Cerrar el aliasing en el harness (heredado de la 12ª).
 
 ## Cómo contribuir
 
