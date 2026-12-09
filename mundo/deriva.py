@@ -159,9 +159,9 @@ def arbol_deriva(seed: int, nivel: str, nombre=None):
 
         def sub(dirpath, profundidad):
             # L0: más hondo (prof. 4) que el generador base (prof. 3),
-            # misma amplitud (1-3 hijos/archivos): estruja el presupuesto
+            # misma amplitud (1-2 hijos/archivos): estruja el presupuesto
             # con profundidad, no con explosión combinatoria.
-            n_hijos = rng.randint(1, 3) if profundidad < 4 else 0
+            n_hijos = rng.randint(1, 2) if profundidad < 4 else 0
             hijos = [f"dir{rng.randint(1, 99)}" for _ in range(n_hijos)]
             for h in dict.fromkeys(hijos):
                 (dirpath / h).mkdir(exist_ok=True)
