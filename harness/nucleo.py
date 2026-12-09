@@ -202,7 +202,7 @@ RUTA_SELLO = RUTA_HARNESS / "integridad.json"
 # v0.9: nucleo.py se congela también — la jaula se endurece ANTES de
 # duplicar la superficie de ejecución con los órganos de percepción.
 ARCHIVOS_CONGELADOS = ["bateria.py", "bateria_archivos.py", "gimnasio.py",
-                       "gimnasio2.py", "gimnasio3.py", "nucleo.py"]
+                       "gimnasio2.py", "gimnasio3.py", "gimnasio_deriva.py", "nucleo.py"]
 
 
 def _sha256(ruta: Path) -> str:
