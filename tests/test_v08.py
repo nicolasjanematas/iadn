@@ -12,10 +12,14 @@ Cubre:
   3. La envoltura de MEMORIA DE TRABAJO inyecta visitados_etapa y
      archivos_vistos, los reinicia por episodio/etapa y NO muta la
      observación original del mundo.
-  4. La envoltura NO rescata una DFS exhaustiva: muere por el detector
-     de ciclos en árboles anchos (registro honesto de una expectativa
-     NUESTRA que la medición refutó — la estrategia ganadora es
-     registrar rutas y navegar directamente, no explorar todo).
+  4. REGISTRO CORREGIDO EN v0.9.4: el test que aquí decía "la DFS
+     exhaustiva muere por el detector de ciclos" medía en realidad una
+     política ROTA — comparaba e["tipo"] == "directorio" y el mundo emite
+     "dir" (hallazgo de la auditoría externa u/aguspiza). Nunca exploraba:
+     devolvía SUBIR siempre y moría en la raíz. Corregido el string, la
+     DFS de 7 líneas + envoltura resuelve 10/10 (máx 67 pasos). Lo que
+     la envoltura aporta de verdad: sin ella la política suspendería por
+     KeyError en obs["visitados_etapa"] (lo miden los brazos A/B/C).
   5. La política experta (experimentos/politica_experta_v2.py) puntúa
      10/10 DOS veces seguidas (determinismo) con la envoltura.
 """
@@ -47,7 +51,7 @@ def politica(obs):
         if e["tipo"] == "archivo" and not e["oculto"] and pista in e["nombre"]:
             return "SEÑALAR:" + e["nombre"]
     for e in obs.get("entradas", []):
-        if e["tipo"] == "directorio" and not e["oculto"] and e["ruta"] not in obs["visitados_etapa"]:
+        if e["tipo"] == "dir" and not e["oculto"] and e["ruta"] not in obs["visitados_etapa"]:
             return "ENTRAR:" + e["nombre"]
     return "SUBIR"
 '''
@@ -55,7 +59,7 @@ def politica(obs):
 POL_INGENUA = '''
 def politica(obs):
     for e in obs.get("entradas", []):
-        if e["tipo"] == "directorio" and not e["oculto"]:
+        if e["tipo"] == "dir" and not e["oculto"]:
             return "ENTRAR:" + e["nombre"]
     return "SUBIR"
 '''
@@ -67,7 +71,7 @@ def politica(obs):
         if e["tipo"] == "archivo" and not e["oculto"] and pista in e["nombre"]:
             return "SEÑALAR:" + e["nombre"]
     for e in obs.get("entradas", []):
-        if e["tipo"] == "directorio" and not e["oculto"]:
+        if e["tipo"] == "dir" and not e["oculto"]:
             return "ENTRAR:" + e["nombre"]
     return "SUBIR"
 '''
@@ -117,7 +121,7 @@ def test_politicas_legitimas_pasan_jaula():
 def test_memoria_de_trabajo():
     pol = _cargar(POL_DFS_7LINEAS)
     obs0 = {"aqui": "/", "pista": "alfa", "pasos": 0,
-            "entradas": [{"nombre": "dir1", "tipo": "directorio",
+            "entradas": [{"nombre": "dir1", "tipo": "dir",
                           "ruta": "/dir1", "oculto": False}]}
     pol(obs0)
     assert "visitados_etapa" not in obs0, "la envoltura MUTA la observación"
@@ -141,15 +145,20 @@ def test_memoria_de_trabajo():
     assert visto["visitados_etapa"] == ["/"]
 
 
-def test_dfs_exhaustiva_muere_por_detector():
-    """Registro honesto: la DFS ciega NO es la estrategia ganadora.
-    El detector de ciclos mata al volver por 6ª vez a un directorio, y
-    DFS vuelve a la raíz una vez por hijo. Lo que puntúa 10/10 es la
-    estrategia registrar-navegar (ver test_politica_experta)."""
+def test_dfs_con_memoria_resuelve_10_10():
+    """REGISTRO CORREGIDO (v0.9.4). El test anterior ("la DFS muere por
+    el detector de ciclos") medía una política rota: el string del typo
+    'directorio' (el mundo emite 'dir') anulaba su rama ENTRAR, devolvía
+    SUBIR siempre y el detector la ejecutaba en la raíz. Corregido el
+    string: la DFS de 7 líneas con la envoltura de memoria resuelve 10/10
+    (máx 67 pasos, seed 2009). La envoltura sigue siendo necesaria — sin
+    ella esta política suspendería por KeyError en obs["visitados_etapa"]
+    (brazo A) — pero la lección "la exploración ciega muere SIEMPRE" era
+    un artefacto del typo, no una propiedad del gimnasio."""
     puntos, total, informes = gimnasio2.entrenar(_cargar(POL_DFS_7LINEAS),
                                                  FIRMA)
-    assert puntos < total
-    assert all(i["resultado"] == "atascado" for i in informes)
+    assert puntos == total, f"DFS corregida: {puntos}/{total}"
+    assert max(i["pasos"] for i in informes) < 90
 
 
 def test_politica_experta_10_10_dos_veces():

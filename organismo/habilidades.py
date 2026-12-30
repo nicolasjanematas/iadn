@@ -60,14 +60,20 @@ def con_memoria_de_trabajo(pol):
 
     VERIFICADO en v0.8: con esta envoltura la política experta (registrar
     cada ruta vista y navegar directamente por ella) puntúa 10/10 DOS
-    veces seguidas en el gimnasio2. Ojo, lección contraintuitiva medida
-    en el propio gimnasio: una DFS exhaustiva SIN más muere SIEMPRE en
-    los árboles anchos — el detector de ciclos mata al volver por 6ª vez
-    a un directorio, y DFS vuelve a la raíz una vez por hijo. La
-    envoltura NO convierte la exploración ciega en ganadora: convierte
-    la navegación con memoria en posible. La cláusula 'SIN ESTADO' del
-    contrato se retira en v0.8: la memoria la pone el organismo, no la
-    política."""
+    veces seguidas en el gimnasio2.
+    CORREGIDO en v0.9.4: durante meses este docstring afirmó que "una DFS
+    exhaustiva SIN más muere SIEMPRE en los árboles anchos — el detector
+    de ciclos mata al volver por 6ª vez a un directorio, y DFS vuelve a
+    la raíz una vez por hijo". La medición estaba rota: la política de
+    prueba comparaba e["tipo"] == "directorio" y el mundo emite "dir"
+    (hallazgo de la auditoría externa), así que la "DFS" devolvía SUBIR
+    siempre y moría en la raíz. Con el string corregido, la DFS de 7
+    líneas + envoltura resuelve 10/10 (máx 67 pasos). La envoltura sigue
+    siendo necesaria — sin ella la política suspendería por KeyError en
+    obs["visitados_etapa"] (brazo A) — pero la "lección contraintuitiva"
+    era un artefacto del typo, no del gimnasio. La cláusula 'SIN ESTADO'
+    del contrato se retira en v0.8: la memoria la pone el organismo, no
+    la política."""
     est = {"pista": None, "pisados": set(), "archivos": set()}
 
     def envuelta(obs):

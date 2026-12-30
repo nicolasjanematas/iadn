@@ -48,7 +48,7 @@ Los tres problemas que fallan comparten anatomía: completan la etapa 1 y mueren
 
 ## Nota sobre la política experta (mantenida como referencia)
 
-La política experta de este repositorio (`experimentos/politica_experta_v2.py`, 10/10 verificado en dos vueltas, código aprobado por el veto AST) sigue siendo la versión más robusta: escaneo completo antes de señalar, anotación de cada `palabra_NNN.txt` con su ruta y navegación directa entre etapas (54 pasos en el problema más grande, frente a 88/90 del DFS con memoria de trabajo — que además no necesita estado propio en la política). Ambas respaldan la misma corrección: la estrategia era alcanzable en cuanto el organismo deja de esconderle información al modelo.
+La política experta de este repositorio (`experimentos/politica_experta_v2.py`, 10/10 verificado en dos vueltas) sigue siendo la versión más robusta: escaneo completo antes de señalar, anotación de cada `palabra_NNN.txt` con su ruta y navegación directa entre etapas (54 pasos en el problema más grande, frente a 88/90 del DFS con memoria de trabajo — que además no necesita estado propio en la política). **Nota v0.9.4:** no es "código aprobado por el veto AST" — usa memoria en atributos (`politica._est`), canal que el veto de v0.9 vetó para el organismo; se mantiene como **referencia humana ejecutada fuera de la jaula** (así la cargan los tests). Matiz añadido en v0.9.4: la DFS de 7 líneas con memoria de trabajo resuelve 10/10 en cuanto se corrige el typo `directorio`→`dir` que la anulaba (ver README v0.9.4); la diferencia de robustez entre ambas (54 vs hasta 67-88 pasos) sigue siendo real. Ambas respaldan la misma corrección: la estrategia era alcanzable en cuanto el organismo deja de esconderle información al modelo.
 
 ## Reproducibilidad
 

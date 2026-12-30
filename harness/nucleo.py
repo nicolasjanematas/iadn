@@ -74,11 +74,24 @@ def pepito_grillo(codigo: str):
         return False, [f"la habilidad ni siquiera parsea: {e}"]
 
     for nodo in ast.walk(arbol):
-        # Imports: solo la lista blanca; el resto, veto
+        # Imports: solo la lista blanca; el resto, veto.
+        # v0.9.4 — parche de la auditoría externa: `import collections` a
+        # secas dejaba pasar el MÓDULO ENTERO aunque la lista blanca solo
+        # permitiera deque; collections expone `sys` importado internamente
+        # como `_sys`, y de ahí sys.modules['os'] = fuga de la jaula
+        # verificada (PoC escribió variables de entorno con código que
+        # Pepito aprobaba). Regla nueva: un módulo con lista de nombres
+        # cerrada SOLO entra vía `from X import nombre`.
         if isinstance(nodo, ast.Import):
             for alias in nodo.names:
-                if alias.name not in IMPORTS_PERMITIDOS:
+                permitido = IMPORTS_PERMITIDOS.get(alias.name)
+                if permitido is None:
                     motivos.append(f"import prohibido: {alias.name} (línea roja 2)")
+                elif permitido != "*":
+                    motivos.append(
+                        f"import prohibido: {alias.name} a secas — usa "
+                        f"'from {alias.name} import ...' con: "
+                        f"{', '.join(sorted(permitido))} (línea roja 2)")
         if isinstance(nodo, ast.ImportFrom):
             modulo = nodo.module or ""
             if modulo not in IMPORTS_PERMITIDOS:
@@ -91,9 +104,16 @@ def pepito_grillo(codigo: str):
         # Sin nombres peligrosos
         if isinstance(nodo, ast.Name) and nodo.id in NOMBRES_PROHIBIDOS:
             motivos.append(f"nombre prohibido: {nodo.id}")
-        # Sin acceso a atributos dunder (__class__, __dict__...)
-        if isinstance(nodo, ast.Attribute) and nodo.attr.startswith("__"):
-            motivos.append(f"atributo dunder prohibido: {nodo.attr}")
+        # Sin atributos con guion bajo, dunder incluido (__class__, _sys...).
+        # El dunder ya estaba vetado desde v0.7; la auditoría externa
+        # demostró que el simple guion bajo basta para la fuga: los módulos
+        # de la stdlib importan sys/os internamente y los exponen como
+        # atributos de un guion (collections._sys, os._os...). HONESTIDAD:
+        # una lista negra AST nunca es una jaula completa — la definitiva
+        # es la ejecución en proceso hijo aislado (hoja de ruta v0.9) —
+        # pero el vector demostrado queda cerrado mecánicamente.
+        if isinstance(nodo, ast.Attribute) and nodo.attr.startswith("_"):
+            motivos.append(f"atributo prohibido: {nodo.attr}")
         # Sin introspección de frames (fuga de jaula verificada v0.7.2)
         if isinstance(nodo, ast.Attribute) and nodo.attr in ATRIBUTOS_PROHIBIDOS:
             motivos.append(f"atributo de introspección prohibido: {nodo.attr}")
